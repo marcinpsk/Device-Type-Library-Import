@@ -55,13 +55,13 @@ def catalog(library):
     """Build a catalog wired to a real pynetbox client and a local NetBox-shaped server."""
     servers = []
 
-    def _make(module_bay_types=(), manufacturers=None, root=None):
+    def _make(module_bay_types=(), manufacturers=None, root=None, handle=None):
         server = FakeNetBox(
             manufacturers=DEFAULT_MANUFACTURERS if manufacturers is None else manufacturers,
             module_bay_types=module_bay_types,
         )
         servers.append(server)
-        return ModuleBayTypeCatalog(server.api(), str(root or library), Handle()), server
+        return ModuleBayTypeCatalog(server.api(), str(root or library), handle or Handle()), server
 
     yield _make
     for server in servers:
@@ -70,7 +70,7 @@ def catalog(library):
 
 @pytest.mark.real_http
 class TestResolution:
-    """Names resolve to ids, in the owning manufacturer's scope and then in Generic."""
+    """Names resolve to ids, in the owning manufacturer's scope and then among unscoped bay types."""
 
     def test_resolves_in_owner_manufacturer_scope(self, catalog):
         cat, server = catalog()
@@ -86,12 +86,11 @@ class TestResolution:
             }
         ]
 
-    def test_falls_back_to_generic_for_another_manufacturer(self, catalog):
-        """A Cisco optic reaches the Generic form factor, and Generic is created on demand."""
+    def test_falls_back_to_the_unscoped_entry_for_another_manufacturer(self, catalog):
+        """A Cisco optic reaches the Generic form factor, which needs no manufacturer in NetBox."""
         cat, server = catalog()
         assert len(cat.ids_for("cisco", ["QSFP-DD"])) == 1
-        made = server.sent("POST", "manufacturers")
-        assert made == [{"name": "Generic", "slug": "generic"}]
+        assert not server.sent("POST", "manufacturers")
 
     def test_owner_scope_wins_over_generic(self, catalog):
         """Juniper and Generic both define QSFP-DD, and a Juniper reference means Juniper's."""
@@ -123,6 +122,77 @@ class TestResolution:
         b = cat.ids_for("juniper", ["MX304-LMIC", "MX304-RE"])
         assert len(a) == 2
         assert sorted(a) == sorted(b)
+
+
+@pytest.mark.real_http
+class TestUnscopedBayTypes:
+    """NetBox's own YAML import finds an industry-standard bay type only when it has no manufacturer."""
+
+    def test_a_generic_entry_is_created_without_a_manufacturer(self, catalog):
+        cat, server = catalog()
+        cat.ids_for("cisco", ["QSFP-DD"])
+        assert server.sent("POST", "module_bay_types") == [
+            {
+                "name": "QSFP-DD",
+                "slug": "qsfp-dd",
+                "manufacturer": None,
+                "description": "QSFP-DD pluggable transceiver form factor",
+            }
+        ]
+
+    def test_a_generic_entry_has_the_unscoped_identity(self, catalog):
+        cat, _ = catalog()
+        assert cat.identities_for("cisco", ["QSFP-DD"]) == frozenset({(None, "qsfp-dd")})
+
+    def test_an_entry_without_a_manufacturer_resolves_from_the_catalog_root(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, None, "sfp-plus", "SFP+")
+        cat, server = catalog(root=tmp_path)
+        assert cat.identities_for("cisco", ["SFP+"]) == frozenset({(None, "sfp-plus")})
+        cat.ids_for("cisco", ["SFP+"])
+        assert server.sent("POST", "module_bay_types") == [{"name": "SFP+", "slug": "sfp-plus", "manufacturer": None}]
+
+    def test_the_existing_unscoped_object_is_reused(self, catalog):
+        cat, server = catalog(
+            module_bay_types=[
+                {"id": 5, "name": "QSFP-DD", "slug": "qsfp-dd", "manufacturer": {"id": 2, "slug": "cisco"}},
+                {"id": 6, "name": "QSFP-DD", "slug": "qsfp-dd", "manufacturer": None},
+            ]
+        )
+        assert cat.ids_for("nokia", ["QSFP-DD"]) == [6]
+        assert not server.sent("POST", "module_bay_types")
+
+    def test_a_generic_object_in_netbox_is_reported_and_not_duplicated(self, catalog):
+        """Templates would move to a new object while device bays keep the old one, so installs would fail."""
+        handle = Handle()
+        generic = {"id": 9, "name": "Generic", "slug": "generic"}
+        cat, server = catalog(
+            module_bay_types=[{"id": 8, "name": "QSFP-DD", "slug": "generic-qsfp-dd", "manufacturer": generic}],
+            manufacturers=(*DEFAULT_MANUFACTURERS, generic),
+            handle=handle,
+        )
+        for _ in range(2):
+            with pytest.raises(ModuleBayTypeError, match="Generic") as exc:
+                cat.ids_for("cisco", ["QSFP-DD"])
+        assert "no manufacturer" in str(exc.value)
+        assert not server.sent("POST", "module_bay_types")
+        assert len([line for line in handle.lines if "QSFP-DD" in line]) == 1
+
+    def test_a_generic_file_and_an_unscoped_file_of_one_name_are_refused(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Generic", "generic-sfp", "SFP")
+        write_module_bay_type(tmp_path, None, "sfp", "SFP")
+        cat, _ = catalog(root=tmp_path)
+        with pytest.raises(ModuleBayCatalogError, match="Duplicate"):
+            cat.identities_for("cisco", ["SFP"])
+
+    @pytest.mark.parametrize("value", ["''", "", "7"], ids=["blank", "null", "number"])
+    def test_a_present_but_malformed_manufacturer_is_refused(self, tmp_path, catalog, value):
+        """Only an absent key means no manufacturer; a bare or blank one is a half-written entry."""
+        directory = tmp_path / "module-bay-types"
+        directory.mkdir()
+        (directory / "sfp.yaml").write_text(f"name: SFP\nslug: sfp\nmanufacturer: {value}\n", encoding="utf-8")
+        cat, _ = catalog(root=tmp_path)
+        with pytest.raises(ModuleBayCatalogError, match="manufacturer"):
+            cat.identities_for("cisco", ["SFP"])
 
 
 @pytest.mark.real_http
@@ -251,8 +321,7 @@ class TestCatalogReading:
         cat, server = catalog(root=tmp_path)
         cat.ids_for("generic", ["SFP"])
         created = server.sent("POST", "module_bay_types")
-        generic = next(m for m in server.collection("manufacturers") if m["slug"] == "generic")
-        assert created == [{"name": "SFP", "slug": "sfp", "manufacturer": generic["id"]}]
+        assert created == [{"name": "SFP", "slug": "sfp", "manufacturer": None}]
 
     def test_non_yaml_files_and_empty_documents_are_skipped(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Generic", "sfp", "SFP")

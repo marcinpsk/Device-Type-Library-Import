@@ -24,8 +24,8 @@ from core.retry import call_with_retry, create_with_retry
 # Directory in the devicetype-library holding the catalog, one directory per manufacturer.
 CATALOG_DIRNAME = "module-bay-types"
 
-# Second resolution scope, for a class one vendor defines and another fills.
-FALLBACK_MANUFACTURER = "Generic"
+# The library keeps industry-standard bay types under Generic; NetBox keeps them with no manufacturer.
+GENERIC_MANUFACTURER = "Generic"
 
 
 def manufacturer_slug(name):
@@ -36,6 +36,11 @@ def manufacturer_slug(name):
     sides meet on one value.
     """
     return re.sub(r"\W+", "-", (name or "").lower())
+
+
+def _scope(entry):
+    """Return the manufacturer slug that scopes a catalog entry, or None when it has no manufacturer."""
+    return None if entry["manufacturer"] is None else manufacturer_slug(entry["manufacturer"])
 
 
 class ModuleBayTypeError(FatalError):
@@ -60,9 +65,11 @@ class ModuleBayTypeCatalog:
     """Turn module-bay-type names into NetBox ids, creating what is missing.
 
     ``ids_for(manufacturer, names)`` resolves each name in the owning manufacturer's
-    scope, then in ``Generic``, and raises :class:`ModuleBayTypeError` if neither has
-    it.  Resolution creates the NetBox object, and the manufacturer that owns it, when
-    they do not exist yet.  Returned order is not meaningful; callers compare as sets.
+    scope, then among bay types with no manufacturer, and raises :class:`ModuleBayTypeError`
+    if neither has it.  A catalog entry under ``Generic`` counts as one with no manufacturer,
+    because NetBox's own YAML import looks only in those two scopes.  Resolution creates the
+    NetBox object, and the manufacturer that owns it, when they do not exist yet.  Returned
+    order is not meaningful; callers compare as sets.
 
     Export does not use this class: it reads the names off the records NetBox returned,
     because an export run resolves nothing and so has no id-to-name mapping of its own.
@@ -76,10 +83,11 @@ class ModuleBayTypeCatalog:
         self._entries = None
         self._load_error = None
         self._ids = {}
+        self._failures = {}
         self._manufacturer_ids = {}
 
     def ids_for(self, manufacturer, names):
-        """Return the NetBox id for each name, resolved against *manufacturer* then Generic.
+        """Return the NetBox id for each name, resolved against *manufacturer* then the unscoped entries.
 
         *manufacturer* is a manufacturer slug, as produced by :func:`manufacturer_slug`.
         An empty list is a valid instruction to hold no classes; anything that is not a
@@ -93,7 +101,7 @@ class ModuleBayTypeCatalog:
     def identities_for(self, manufacturer, names):
         """Return the identity each name resolves to, without touching NetBox.
 
-        The identity is ``(manufacturer slug, slug)``: the object a reference means, not
+        The identity is ``(manufacturer slug or None, slug)``: the object a reference means, not
         the name it is written as.  Two manufacturers may both define a class called
         ``X``, so a name alone cannot say which object is intended.
 
@@ -103,8 +111,7 @@ class ModuleBayTypeCatalog:
         """
         self._validate(names)
         return frozenset(
-            (manufacturer_slug(entry["manufacturer"]), entry["slug"])
-            for entry in (self._lookup(manufacturer, name) for name in names)
+            (_scope(entry), entry["slug"]) for entry in (self._lookup(manufacturer, name) for name in names)
         )
 
     @staticmethod
@@ -118,21 +125,22 @@ class ModuleBayTypeCatalog:
 
     def _id_for(self, manufacturer, name):
         entry = self._lookup(manufacturer, name)
-        cache_key = (manufacturer_slug(entry["manufacturer"]), entry["name"])
+        cache_key = (_scope(entry), entry["name"])
+        if cache_key in self._failures:
+            raise self._failures[cache_key]
         if cache_key not in self._ids:
             self._ids[cache_key] = self._netbox_id(entry)
         return self._ids[cache_key]
 
     def _lookup(self, manufacturer, name):
-        """Find the catalog entry for *name*, owner scope first, then Generic."""
+        """Find the catalog entry for *name*, owner scope first, then the unscoped entries."""
         entries = self._load_catalog()
-        for scope in (manufacturer, manufacturer_slug(FALLBACK_MANUFACTURER)):
+        for scope in (manufacturer, None):
             entry = entries.get((scope, name))
             if entry is not None:
                 return entry
         raise ModuleBayTypeError(
-            f"Module bay type {name!r} is not in the catalog for manufacturer "
-            f"{manufacturer!r} or {FALLBACK_MANUFACTURER!r}"
+            f"Module bay type {name!r} is not in the catalog for manufacturer {manufacturer!r} or with no manufacturer"
         )
 
     def _load_catalog(self):
@@ -187,19 +195,23 @@ class ModuleBayTypeCatalog:
                         f"Module bay type in {path!r} is not a mapping, got {type(data).__name__}"
                     )
                 # Reject a half-written entry here; the readers index on name and dereference slug.
+                # An absent manufacturer means none; a present one must be a name.
+                required = ("name", "slug", "manufacturer") if "manufacturer" in data else ("name", "slug")
                 invalid = [
-                    field
-                    for field in ("name", "slug", "manufacturer")
-                    if not isinstance(data.get(field), str) or not data[field].strip()
+                    field for field in required if not isinstance(data.get(field), str) or not data[field].strip()
                 ]
                 if invalid:
                     raise ModuleBayCatalogError(
                         f"Module bay type in {path!r} is missing or malformed: {', '.join(invalid)}"
                     )
-                key = (manufacturer_slug(data.get("manufacturer")), data.get("name"))
+                owner = data.get("manufacturer")
+                if owner is not None and manufacturer_slug(owner) == manufacturer_slug(GENERIC_MANUFACTURER):
+                    owner = None
+                entry = {**data, "manufacturer": owner}
+                key = (_scope(entry), entry["name"])
                 if key in entries:
                     raise ModuleBayCatalogError(f"Duplicate module bay type {key[1]!r} for manufacturer {key[0]!r}")
-                entries[key] = data
+                entries[key] = entry
         return entries
 
     @staticmethod
@@ -219,13 +231,17 @@ class ModuleBayTypeCatalog:
 
     def _netbox_id(self, entry):
         """Return the id of the NetBox object for *entry*, creating it if absent."""
-        manufacturer_id = self._manufacturer_id(entry["manufacturer"])
+        if entry["manufacturer"] is None:
+            manufacturer_id = None
+            self._refuse_generic_twin(entry)
+        else:
+            manufacturer_id = self._manufacturer_id(entry["manufacturer"])
+        # NetBox filters an empty reference with the value "null".
+        scope = {"manufacturer_id": "null" if manufacturer_id is None else manufacturer_id}
         existing = self._request(
             call_with_retry,
             f"the lookup of module bay type {entry['name']!r}",
-            lambda: list(
-                self._netbox.dcim.module_bay_types.filter(manufacturer_id=manufacturer_id, name=entry["name"])
-            ),
+            lambda: list(self._netbox.dcim.module_bay_types.filter(name=entry["name"], **scope)),
         )
         for record in existing:
             if record.slug != entry["slug"]:
@@ -246,16 +262,45 @@ class ModuleBayTypeCatalog:
             self._netbox.dcim.module_bay_types,
             payload,
             "slug",
-            manufacturer_id=manufacturer_id,
+            **scope,
         )
-        self._handle.verbose_log(f"Module Bay Type Created: {entry['name']} ({entry['manufacturer']}) - {created.id}")
+        self._handle.verbose_log(
+            f"Module Bay Type Created: {entry['name']} ({entry['manufacturer'] or 'no manufacturer'}) - {created.id}"
+        )
         return created.id
+
+    def _refuse_generic_twin(self, entry):
+        """Refuse *entry* when NetBox still holds it under the Generic manufacturer.
+
+        A second object would take the template links while device bays and modules keep
+        the Generic one, and NetBox then refuses module installs as incompatible.
+        """
+        twins = self._request(
+            call_with_retry,
+            f"the lookup of Generic module bay type {entry['name']!r}",
+            lambda: list(
+                self._netbox.dcim.module_bay_types.filter(
+                    manufacturer=manufacturer_slug(GENERIC_MANUFACTURER), name=entry["name"]
+                )
+            ),
+        )
+        if not twins:
+            return
+        message = (
+            f"NetBox has module bay type {entry['name']!r} (id {twins[0].id}) under manufacturer "
+            f"{GENERIC_MANUFACTURER!r}, but the library defines it with no manufacturer. Remove the "
+            f"manufacturer from that bay type in NetBox, then import again."
+        )
+        self._handle.log(message)
+        # The twin stays until someone migrates it, so report it once and refuse it after that.
+        self._failures[(None, entry["name"])] = ModuleBayTypeError(message)
+        raise self._failures[(None, entry["name"])]
 
     def _manufacturer_id(self, name):
         """Return the id of *name*, creating the manufacturer when the catalog needs it.
 
-        A Generic-scoped class is reachable from any vendor, so an import filtered to one
-        manufacturer still has to create the manufacturer that owns the class.
+        A class one vendor defines can be filled by another vendor's module, so an import
+        filtered to one manufacturer still has to create the manufacturer that owns the class.
         """
         if name in self._manufacturer_ids:
             return self._manufacturer_ids[name]
