@@ -275,14 +275,18 @@ class ModuleBayTypeCatalog:
         A second object would take the template links while device bays and modules keep
         the Generic one, and NetBox then refuses module installs as incompatible.
         """
+        # NetBox refuses a manufacturer slug filter for a slug that names no manufacturer.
+        generic = self._request(
+            call_with_retry,
+            f"the lookup of manufacturer {GENERIC_MANUFACTURER!r}",
+            lambda: list(self._netbox.dcim.manufacturers.filter(slug=manufacturer_slug(GENERIC_MANUFACTURER))),
+        )
+        if not generic:
+            return
         twins = self._request(
             call_with_retry,
             f"the lookup of Generic module bay type {entry['name']!r}",
-            lambda: list(
-                self._netbox.dcim.module_bay_types.filter(
-                    manufacturer=manufacturer_slug(GENERIC_MANUFACTURER), name=entry["name"]
-                )
-            ),
+            lambda: list(self._netbox.dcim.module_bay_types.filter(manufacturer_id=generic[0].id, name=entry["name"])),
         )
         if not twins:
             return

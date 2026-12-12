@@ -161,6 +161,14 @@ class TestUnscopedBayTypes:
         assert cat.ids_for("nokia", ["QSFP-DD"]) == [6]
         assert not server.sent("POST", "module_bay_types")
 
+    def test_an_unscoped_entry_resolves_when_netbox_has_no_generic_manufacturer(self, catalog):
+        """NetBox refuses a manufacturer slug filter that names no manufacturer, so the twin check must not send one."""
+        cat, server = catalog()
+        assert not any(m["slug"] == "generic" for m in server.collection("manufacturers"))
+        assert len(cat.ids_for("cisco", ["QSFP-DD"])) == 1
+        assert [p["manufacturer"] for p in server.sent("POST", "module_bay_types")] == [None]
+        assert not server.sent("POST", "manufacturers")
+
     def test_a_generic_object_in_netbox_is_reported_and_not_duplicated(self, catalog):
         """Templates would move to a new object while device bays keep the old one, so installs would fail."""
         handle = Handle()

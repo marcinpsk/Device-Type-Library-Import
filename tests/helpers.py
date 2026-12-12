@@ -193,6 +193,18 @@ class FakeNetBox:
                 out.append(record)
         return out
 
+    def _invalid_choice(self, query):
+        """Return NetBox's 400 body for a slug filter that names no stored object, else an empty dict.
+
+        NetBox validates a reference filter such as ``manufacturer=<slug>`` against the existing
+        objects, so a slug that does not exist fails the whole request instead of matching nothing.
+        """
+        for field, collection in self._NESTED_REFERENCES:
+            for value in query.get(field, []):
+                if value != "null" and not any(r.get("slug") == value for r in self.collection(collection)):
+                    return {field: [f"Select a valid choice. {value} is not one of the available choices."]}
+        return {}
+
     def _create(self, name, payload):
         """Store the new record(s) and echo them back the way NetBox does.
 
@@ -424,6 +436,10 @@ class FakeNetBox:
                     self._reply(200, {"netbox-version": state.netbox_version})
                     return
                 if state._refused(self, name):
+                    return
+                invalid = state._invalid_choice(parse_qs(parsed.query))
+                if invalid:
+                    self._reply(400, invalid)
                     return
                 results = state.matches(name, parse_qs(parsed.query))
                 page = {"count": len(results), "next": None, "previous": None, "results": results}
