@@ -266,6 +266,7 @@ and device, creating anything that is missing from NetBox while skipping entries
 | `REPO_PATH` | | `./repo` | Local path where the library is cloned. Accepts absolute or relative paths. |
 | `VENDORS` | | all | Comma-separated vendors to import (same effect as `--vendors`) |
 | `SLUGS` | | all | Space-separated device-type slug substrings (same effect as `--slugs`) |
+| `EXCLUDE_VENDORS` | | none | Comma-separated vendors to leave out of an import (same effect as `--exclude-vendors`) |
 | `IGNORE_SSL_ERRORS` | | `False` | Set `True` to skip TLS verification (dev only) |
 | `GRAPHQL_PAGE_SIZE` | | `5000` | Items per GraphQL page |
 | `PRELOAD_THREADS` | | `8` | Threads for concurrent component preloading |
@@ -299,6 +300,13 @@ uv run nb-dt-import.py --slugs x440-g2            # Imports 11 network switch de
 uv run nb-dt-import.py --slugs ap4433a,ap7526     # Imports two specific PDUs
 ```
 
+To import every vendor except some, list the ones to leave out. The exclusion applies after
+`--vendors`:
+
+```shell
+uv run nb-dt-import.py --exclude-vendors dahua,hikvision
+```
+
 `--vendors` and `--slugs` can be combined:
 
 ```shell
@@ -310,6 +318,7 @@ uv run nb-dt-import.py --vendors "Palo Alto" --slugs 440
 | Argument | Default | Description |
 | --- | --- | --- |
 | `--vendors` | all | Comma- or space-separated list of vendors to import (e.g. `apc cisco`) |
+| `--exclude-vendors` | none | Comma- or space-separated list of vendors to leave out of an import |
 | `--slugs` | all | Comma- or space-separated device-type slug substrings to filter (partial match) |
 | `--url` / `--git` | community library | Git URL of the device-type library to clone |
 | `--branch` | `master` | Git branch to check out from the repo |
@@ -494,12 +503,12 @@ docker run --rm --env-file .env \
 ```
 
 Because it is an export, the import-only flags are rejected rather than ignored:
-`--update`, `--only-new`, `--remove-components`, `--remove-unmanaged-types`, `--slugs`,
+`--update`, `--only-new`, `--remove-components`, `--remove-unmanaged-types`, `--slugs`, `--exclude-vendors`,
 `--verify-images`, and `--force-resolve-conflicts` all exit with an error. `--vendors` still
 works, and narrows the export to those manufacturers.
 
-`SLUGS` in the environment is a default for imports, not an explicit flag, so an export reports
-that it is ignoring the value and continues. The same environment file therefore works for both
+`SLUGS` and `EXCLUDE_VENDORS` in the environment are defaults for imports, not explicit flags, so
+an export reports that it is ignoring them and continues. The same environment file therefore works for both
 modes.
 
 We're happy about any pull requests!
