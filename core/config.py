@@ -80,6 +80,7 @@ class RunConfig:
     repo_path: str
 
     vendors: tuple[str, ...] = ()
+    exclude_vendors: tuple[str, ...] = ()
     slugs: tuple[str, ...] = ()
 
     export_diff: bool = False
@@ -127,6 +128,13 @@ def build_argument_parser(env):
         nargs="+",
         default=list(filter(None, env.get("VENDORS", "").split(","))),
         help="List of vendors to import eg. apc cisco",
+    )
+    parser.add_argument(
+        "--exclude-vendors",
+        nargs="+",
+        # None distinguishes "not passed" from an env-provided default, which export mode ignores.
+        default=None,
+        help="List of vendors to leave out of the import eg. dahua hikvision",
     )
     parser.add_argument(
         "--url",
@@ -247,6 +255,8 @@ def _validate_flag_combinations(parser, args):
         parser.error("--remove-unmanaged-types is an import-only flag and cannot be used with --export-diff")
     if args.export_diff and args.slugs:
         parser.error("--slugs is an import-only flag and cannot be used with --export-diff")
+    if args.export_diff and args.exclude_vendors:
+        parser.error("--exclude-vendors is an import-only flag and cannot be used with --export-diff")
     if args.export_diff and args.verify_images:
         parser.error("--verify-images is an import-only flag and cannot be used with --export-diff")
     if args.export_diff and args.force_resolve_conflicts:
@@ -294,6 +304,12 @@ def resolve_run_config(argv=None, env=None) -> RunConfig:
         # Only the environment can reach here: an explicit --slugs is rejected above.
         notices.append("Ignoring SLUGS from the environment: --export-diff does not filter by slug.")
         slugs = ()
+    exclude_values = env.get("EXCLUDE_VENDORS", "").split(",") if args.exclude_vendors is None else args.exclude_vendors
+    exclude_vendors = _split_vendors(exclude_values)
+    if args.export_diff and exclude_vendors:
+        # Only the environment can reach here: an explicit --exclude-vendors is rejected above.
+        notices.append("Ignoring EXCLUDE_VENDORS from the environment: --export-diff does not exclude vendors.")
+        exclude_vendors = ()
     netbox_url = _text(env, "NETBOX_URL")
     if _sends_token_in_cleartext(netbox_url):
         notices.append(
@@ -316,6 +332,7 @@ def resolve_run_config(argv=None, env=None) -> RunConfig:
         repo_branch=args.branch,
         repo_path=_text(env, "REPO_PATH", _DEFAULT_REPO_PATH),
         vendors=_split_vendors(args.vendors),
+        exclude_vendors=exclude_vendors,
         slugs=slugs,
         export_diff=args.export_diff,
         export_diff_dir=args.export_diff_dir,
