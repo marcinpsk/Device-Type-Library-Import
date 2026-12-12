@@ -341,6 +341,18 @@ This will:
 - Update device type properties (u_height, part_number, etc.) if they've changed
 - **Report** components that exist in NetBox but are missing from YAML (won't delete by default)
 
+#### Module Bay Types
+
+The importer creates a bay type from `module-bay-types/` with no manufacturer when its file
+has no `manufacturer` or has `manufacturer: Generic`. NetBox's own YAML import looks for a
+bay type only under the device's manufacturer or with no manufacturer, so this keeps both
+import paths in agreement.
+
+If NetBox already holds such a bay type under the `Generic` manufacturer, the importer
+reports it and skips each component that references it. It does not create a second bay type,
+because device bays and modules would keep the old one. To continue, remove the manufacturer
+from that bay type in NetBox, then import again.
+
 #### Component Removal (Use with Caution)
 
 > **WARNING**: Removing components can affect existing device instances in NetBox.
