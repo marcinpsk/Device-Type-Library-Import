@@ -238,6 +238,50 @@ def test_discover_raises_a_typed_fatal_error_when_no_vendor_matches(make_config,
         run.discover()
 
 
+def test_discover_leaves_out_the_excluded_vendors(make_config, tmp_path):
+    vendors = [
+        {"name": "Cisco", "slug": "cisco"},
+        {"name": "Dahua", "slug": "dahua"},
+        {"name": "Arecont Vision", "slug": "arecont-vision"},
+    ]
+    handle = LogHandler(False)
+    run = ImportRun(
+        make_config(exclude_vendors=("dahua", "arecont-vision")),
+        _RepositoryBoundary(tmp_path, vendors=vendors),
+        _NetBoxBoundary(),
+        handle,
+        _ProgressFactory(),
+    )
+
+    assert [vendor["slug"] for vendor in run.discover().vendors] == ["cisco"]
+
+
+def test_discover_applies_the_exclusion_after_the_vendor_list(make_config, tmp_path):
+    vendors = [{"name": "Cisco", "slug": "cisco"}, {"name": "Dahua", "slug": "dahua"}]
+    run = ImportRun(
+        make_config(vendors=("cisco", "dahua"), exclude_vendors=("dahua",)),
+        _RepositoryBoundary(tmp_path, vendors=vendors),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    assert [vendor["slug"] for vendor in run.discover().vendors] == ["cisco"]
+
+
+def test_discover_raises_when_the_exclusion_leaves_no_vendor(make_config, tmp_path):
+    run = ImportRun(
+        make_config(vendors=("vendor-one",), exclude_vendors=("vendor-one",)),
+        _RepositoryBoundary(tmp_path),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    with pytest.raises(VendorSelectionError, match="excluded"):
+        run.discover()
+
+
 def test_discover_raises_a_typed_fatal_error_when_slug_selection_removes_the_vendor(make_config, tmp_path):
     class SlugResolvedRepository(_RepositoryBoundary):
         def resolve_slug_files(self, _slugs):

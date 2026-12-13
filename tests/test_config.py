@@ -194,3 +194,33 @@ class TestCleartextCheckMatchesWhatRequestsWillDo:
         config = _resolve(NETBOX_URL="http://user[foo]@198.18.0.1")
 
         assert any("NETBOX_URL" in notice for notice in config.notices), config.notices
+
+
+_BASE_ENV = {"NETBOX_URL": "http://netbox.local", "NETBOX_TOKEN": "token"}
+
+
+class TestExcludeVendors:
+    """EXCLUDE_VENDORS keeps vendors out of an import without listing every other vendor."""
+
+    def test_the_environment_list_is_reduced_to_slugs(self):
+        assert _resolve(EXCLUDE_VENDORS="Dahua, i-PRO,Arecont Vision").exclude_vendors == (
+            "dahua",
+            "i-pro",
+            "arecont-vision",
+        )
+
+    def test_the_option_replaces_the_environment_list(self):
+        config = resolve_run_config(
+            argv=["--exclude-vendors", "Hikvision", "AXIS"], env={**_BASE_ENV, "EXCLUDE_VENDORS": "Dahua"}
+        )
+        assert config.exclude_vendors == ("hikvision", "axis")
+
+    def test_export_diff_ignores_the_environment_list_and_says_so(self):
+        config = resolve_run_config(argv=["--export-diff"], env={**_BASE_ENV, "EXCLUDE_VENDORS": "Dahua"})
+        assert config.exclude_vendors == ()
+        assert any("EXCLUDE_VENDORS" in notice for notice in config.notices)
+
+    def test_export_diff_refuses_the_option(self, capsys):
+        with pytest.raises(SystemExit):
+            resolve_run_config(argv=["--export-diff", "--exclude-vendors", "Dahua"], env=_BASE_ENV)
+        assert "--exclude-vendors is an import-only flag" in capsys.readouterr().err

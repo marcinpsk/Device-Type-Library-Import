@@ -492,6 +492,8 @@ def _log_import_filters(handle, config):
     """Log active vendor and slug filters."""
     if config.vendors:
         handle.log(f"Importing vendors: {', '.join(config.vendors)}")
+    if config.exclude_vendors:
+        handle.log(f"Excluding vendors: {', '.join(config.exclude_vendors)}")
     if config.slugs:
         handle.log(f"Filtering by slugs: {', '.join(config.slugs)}")
 
@@ -617,6 +619,13 @@ class ImportRun:
                 )
         else:
             vendors = all_vendors
+        if self.config.exclude_vendors:
+            excluded = set(self.config.exclude_vendors)
+            vendors = [vendor for vendor in vendors if vendor["slug"] not in excluded]
+            if not vendors:
+                raise VendorSelectionError(
+                    f"Every selected vendor is excluded by --exclude-vendors: {', '.join(self.config.exclude_vendors)}"
+                )
 
         vendors, slug_matches = self._match_slugs(vendors, devices_path, modules_path, racks_path)
         if self.config.vendors and not vendors:
