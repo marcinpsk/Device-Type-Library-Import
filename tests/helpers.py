@@ -105,6 +105,8 @@ class FakeNetBox:
         "module_types": (("manufacturer", "model"),),
         "module_bay_types": (("manufacturer", "name"),),
     }
+    # Collections whose constraints treat an empty reference as one value (nulls_distinct=False).
+    _NULLS_NOT_DISTINCT = frozenset({"module_bay_types"})
     _COMPONENT_UNIQUE = (("device_type", "name"), ("module_type", "name"))
 
     def __init__(self, errors=None, netbox_version="4.7.0", **collections):
@@ -182,12 +184,26 @@ class FakeNetBox:
                 if isinstance(actual, dict):
                     # NetBox filters a nested reference by id with "<field>_id", by slug with "<field>".
                     actual = actual.get("id" if key.endswith("_id") else "slug")
+                if actual is None and "null" in values:
+                    continue  # NetBox matches an empty reference with the value "null"
                 if str(actual) not in values:
                     ok = False
                     break
             if ok:
                 out.append(record)
         return out
+
+    def _invalid_choice(self, query):
+        """Return NetBox's 400 body for a slug filter that names no stored object, else an empty dict.
+
+        NetBox validates a reference filter such as ``manufacturer=<slug>`` against the existing
+        objects, so a slug that does not exist fails the whole request instead of matching nothing.
+        """
+        for field, collection in self._NESTED_REFERENCES:
+            for value in query.get(field, []):
+                if value != "null" and not any(r.get("slug") == value for r in self.collection(collection)):
+                    return {field: [f"Select a valid choice. {value} is not one of the available choices."]}
+        return {}
 
     def _create(self, name, payload):
         """Store the new record(s) and echo them back the way NetBox does.
@@ -215,7 +231,7 @@ class FakeNetBox:
         constraints = self._UNIQUE_TOGETHER.get(name, self._COMPONENT_UNIQUE if name.endswith("_templates") else ())
         for fields in constraints:
             wanted = [self._reference_id(item.get(field)) for field in fields]
-            if None in wanted:
+            if None in wanted and name not in self._NULLS_NOT_DISTINCT:
                 continue
             if any(wanted == [self._reference_id(r.get(f)) for f in fields] for r in self.collection(name)):
                 return {"non_field_errors": [f"The fields {', '.join(fields)} must make a unique set."]}
@@ -421,6 +437,10 @@ class FakeNetBox:
                     return
                 if state._refused(self, name):
                     return
+                invalid = state._invalid_choice(parse_qs(parsed.query))
+                if invalid:
+                    self._reply(400, invalid)
+                    return
                 results = state.matches(name, parse_qs(parsed.query))
                 page = {"count": len(results), "next": None, "previous": None, "results": results}
                 state._reply_to(self, "GET", (200, page))
@@ -448,10 +468,15 @@ class FakeNetBox:
 
 
 def write_module_bay_type(root, manufacturer, slug, name, description=None):
-    """Write one module-bay-type catalog file where the devicetype-library puts it."""
-    directory = root / "module-bay-types" / manufacturer
+    """Write one module-bay-type catalog file where the devicetype-library puts it.
+
+    A *manufacturer* of None writes an entry with no manufacturer at the catalog root.
+    """
+    directory = root / "module-bay-types" / (manufacturer or "")
     directory.mkdir(parents=True, exist_ok=True)
-    body = f"name: {name}\nslug: {slug}\nmanufacturer: {manufacturer}\n"
+    body = f"name: {name}\nslug: {slug}\n"
+    if manufacturer:
+        body += f"manufacturer: {manufacturer}\n"
     if description:
         body += f"description: {description}\n"
     (directory / f"{slug}.yaml").write_text(body, encoding="utf-8")
