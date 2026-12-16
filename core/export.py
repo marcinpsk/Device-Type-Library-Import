@@ -32,6 +32,7 @@ from core.nb_serializer import (
     serialize_rack_type,
 )
 from core.netbox_api import IMAGE_EXTENSIONS, _build_auth_header
+from core.normalization import slugify
 from core.repo import LIBRARY_TYPE_DIRS, library_dirs_present
 
 
@@ -68,7 +69,7 @@ def _canon_mfr_slug(mfr: Any) -> str:
         raw = mfr
     else:
         return ""
-    return re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    return slugify(raw)
 
 
 def _sanitize_attachment_filename(att_name: str, url_path: str, content_type: str) -> str:
@@ -576,20 +577,17 @@ class Exporter:
     def _vendor_dirs(self, root: Path):
         """Yield child dirs of *root*, optionally filtered by ``self.vendor_slugs``.
 
-        Matches against the directory name converted to a slug (lowercase,
-        non-alphanumeric runs replaced with ``-``) so that directories like
+        Matches against the directory slug from :func:`core.normalization.slugify`, the rule
+        the importer used for the NetBox manufacturer, so that directories like
         ``Extreme Networks`` match the CLI slug ``extreme-networks``.
         """
         if not root.exists():
             return
 
-        def _to_slug(name: str) -> str:
-            return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-
         if self.vendor_slugs:
-            wanted = {_to_slug(v) for v in self.vendor_slugs}
+            wanted = {slugify(v) for v in self.vendor_slugs}
             for d in root.iterdir():
-                if d.is_dir() and _to_slug(d.name) in wanted:
+                if d.is_dir() and slugify(d.name) in wanted:
                     yield d
         else:
             for d in root.iterdir():
@@ -601,7 +599,7 @@ class Exporter:
         result: dict = {}
         seen_files: dict = {}  # key -> Path that produced it
         for vdir in self._vendor_dirs(self.repo_path / "device-types"):
-            mfr_slug = re.sub(r"[^a-z0-9]+", "-", vdir.name.lower()).strip("-")
+            mfr_slug = slugify(vdir.name)
             yaml_files = sorted(set(vdir.rglob("*.yaml")) | set(vdir.rglob("*.yml")))
             for yaml_file in yaml_files:
                 try:
