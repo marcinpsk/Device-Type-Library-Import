@@ -224,3 +224,13 @@ class TestExcludeVendors:
         with pytest.raises(SystemExit):
             resolve_run_config(argv=["--export-diff", "--exclude-vendors", "Dahua"], env=_BASE_ENV)
         assert "--exclude-vendors is an import-only flag" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("name", ["Straße", "Arecont Vision", "i-PRO", "Cisco"])
+    def test_vendor_names_reduce_to_the_slug_that_discovery_gives_their_folder(self, name):
+        """Discovery matches folders by slug, so a filter reduced another way misses the folder."""
+        from core.repo import DTLRepo
+
+        folder_slug = DTLRepo.slug_format(None, name)
+        config = resolve_run_config(argv=["--vendors", name, "--exclude-vendors", name], env=_BASE_ENV)
+        assert config.vendors == (folder_slug,)
+        assert config.exclude_vendors == (folder_slug,)

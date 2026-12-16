@@ -12,13 +12,13 @@ detection, export) do not each restate them.
 """
 
 import os
-import re
 
 import pynetbox
 import requests
 import yaml
 
 from core.errors import FatalError
+from core.normalization import slugify
 from core.retry import call_with_retry, create_with_retry
 
 # Directory in the devicetype-library holding the catalog, one directory per manufacturer.
@@ -35,7 +35,7 @@ def manufacturer_slug(name):
     disagrees on case (RuggedCOM vs RuggedCom).  The catalog keys on the same slug so both
     sides meet on one value.
     """
-    return re.sub(r"\W+", "-", (name or "").lower())
+    return slugify(name or "")
 
 
 def _scope(entry):

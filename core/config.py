@@ -2,7 +2,6 @@
 
 import ipaddress
 import os
-import re
 from argparse import ArgumentParser
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -10,6 +9,7 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 from core.errors import FatalError
+from core.normalization import slugify
 
 DEFAULT_REPO_URL = "https://github.com/netbox-community/devicetype-library.git"
 DEFAULT_REPO_BRANCH = "master"
@@ -271,7 +271,7 @@ def _validate_flag_combinations(parser, args):
 
 def _split_vendors(values):
     """Split comma-joined vendor arguments and reduce each to its slug form."""
-    return tuple(re.sub(r"\W+", "-", v.strip().casefold()) for vendor in values for v in vendor.split(",") if v.strip())
+    return tuple(slugify(v.strip()) for vendor in values for v in vendor.split(",") if v.strip())
 
 
 def _split_slugs(values):
