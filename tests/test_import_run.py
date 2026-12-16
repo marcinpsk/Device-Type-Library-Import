@@ -238,6 +238,27 @@ def test_discover_raises_a_typed_fatal_error_when_no_vendor_matches(make_config,
         run.discover()
 
 
+def test_plan_vendor_selects_files_by_the_vendor_slug(make_config, tmp_path):
+    """A folder name reduced another way can match a different vendor's folder (Strasse for Straße)."""
+
+    class RecordingRepository(_RepositoryBoundary):
+        def __init__(self, root, **kwargs):
+            super().__init__(root, **kwargs)
+            self.selected = []
+
+        def get_devices(self, path, vendors):
+            self.selected.append(list(vendors))
+            return _RepositoryBoundary.get_devices(path, vendors)
+
+    repo = RecordingRepository(tmp_path, vendors=[{"name": "Straße", "slug": "straße"}])
+    run = ImportRun(make_config(), repo, _NetBoxBoundary(), LogHandler(False), _ProgressFactory())
+
+    selection = run.discover()
+    run.plan_vendor(selection, selection.vendors[0])
+
+    assert repo.selected == [["straße"], ["straße"], ["straße"]]
+
+
 def test_discover_leaves_out_the_excluded_vendors(make_config, tmp_path):
     vendors = [
         {"name": "Cisco", "slug": "cisco"},

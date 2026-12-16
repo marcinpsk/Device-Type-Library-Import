@@ -601,6 +601,18 @@ class TestGetDevices:
         _files, vendors = repo.get_devices(str(devices))
         assert not any(v["name"] == "testing" for v in vendors)
 
+    def test_get_devices_selects_folders_by_slug(self, tmp_path):
+        """Discovery names a vendor by slug, so file selection must match folders the same way."""
+        repo = self._make_repo(tmp_path)
+        devices = tmp_path / "devices"
+        devices.mkdir()
+        for folder in ("Straße", "Strasse", "Amcrest", "amcrest"):
+            (devices / folder).mkdir()
+        _files, vendors = repo.get_devices(str(devices), vendors=["straße"])
+        assert [v["name"] for v in vendors] == ["Straße"]
+        _files, vendors = repo.get_devices(str(devices), vendors=["amcrest"])
+        assert sorted(v["name"] for v in vendors) == ["Amcrest", "amcrest"]
+
 
 class TestDiscoverVendors:
     """Tests for DTLRepo.discover_vendors(): vendor discovery across multiple paths with deduplication."""
