@@ -259,6 +259,26 @@ def test_plan_vendor_selects_files_by_the_vendor_slug(make_config, tmp_path):
     assert repo.selected == [["straße"], ["straße"], ["straße"]]
 
 
+def test_slug_selection_reads_files_by_the_vendor_slug(make_config, tmp_path):
+    """The --slugs path selects files too, and must not let a folder of another vendor in."""
+
+    class RecordingRepository(_RepositoryBoundary):
+        def __init__(self, root, **kwargs):
+            super().__init__(root, **kwargs)
+            self.selected = []
+
+        def get_devices(self, path, vendors):
+            self.selected.append(list(vendors))
+            return _RepositoryBoundary.get_devices(path, vendors)
+
+    repo = RecordingRepository(tmp_path, vendors=[{"name": "Straße", "slug": "straße"}])
+    run = ImportRun(make_config(slugs=("box",)), repo, _NetBoxBoundary(), LogHandler(False), _ProgressFactory())
+
+    run.discover()
+
+    assert repo.selected == [["straße"], ["straße"], ["straße"]]
+
+
 def test_discover_leaves_out_the_excluded_vendors(make_config, tmp_path):
     vendors = [
         {"name": "Cisco", "slug": "cisco"},
