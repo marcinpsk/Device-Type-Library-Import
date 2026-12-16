@@ -290,11 +290,27 @@ class ModuleBayTypeCatalog:
         )
         if not twins:
             return
-        message = (
-            f"NetBox has module bay type {entry['name']!r} (id {twins[0].id}) under manufacturer "
-            f"{GENERIC_MANUFACTURER!r}, but the library defines it with no manufacturer. Remove the "
-            f"manufacturer from that bay type in NetBox, then import again."
+        twin = twins[0]
+        unscoped = self._request(
+            call_with_retry,
+            f"the lookup of module bay type {entry['name']!r}",
+            lambda: list(self._netbox.dcim.module_bay_types.filter(manufacturer_id="null", name=entry["name"])),
         )
+        if unscoped:
+            # (manufacturer, name) is unique with nulls not distinct, so the twin cannot lose its manufacturer.
+            message = (
+                f"NetBox has module bay type {entry['name']!r} twice: id {unscoped[0].id} with no manufacturer "
+                f"and id {twin.id} under manufacturer {GENERIC_MANUFACTURER!r}. In NetBox, move the module bays, "
+                f"module bay templates and module types that use id {twin.id} to id {unscoped[0].id}, "
+                f"delete id {twin.id}, then import again."
+            )
+        else:
+            slug_step = f" and set its slug to {entry['slug']!r}" if twin.slug != entry["slug"] else ""
+            message = (
+                f"NetBox has module bay type {entry['name']!r} (id {twin.id}) under manufacturer "
+                f"{GENERIC_MANUFACTURER!r}, but the library defines it with no manufacturer. In NetBox, "
+                f"remove the manufacturer from that bay type{slug_step}, then import again."
+            )
         self._handle.log(message)
         # The twin stays until someone migrates it, so report it once and refuse it after that.
         self._failures[(None, entry["name"])] = ModuleBayTypeError(message)

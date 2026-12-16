@@ -359,8 +359,16 @@ import paths in agreement.
 
 If NetBox already holds such a bay type under the `Generic` manufacturer, the importer
 reports it and skips each component that references it. It does not create a second bay type,
-because device bays and modules would keep the old one. To continue, remove the manufacturer
-from that bay type in NetBox, then import again.
+because device bays and modules would keep the old one. To continue, edit that bay type in NetBox
+and keep its id, so every reference stays:
+
+- Remove its manufacturer.
+- If its slug differs from the slug in the library file, set the library slug.
+
+Then import again. If NetBox already has a bay type of that name with no manufacturer, NetBox
+refuses the edit, because a name is unique per manufacturer. In that case, move the module bays,
+module bay templates and module types from the `Generic` bay type to the one with no manufacturer,
+delete the `Generic` one, then import again. The importer message names both ids.
 
 #### Component Removal (Use with Caution)
 

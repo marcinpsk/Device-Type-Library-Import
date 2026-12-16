@@ -182,8 +182,38 @@ class TestUnscopedBayTypes:
             with pytest.raises(ModuleBayTypeError, match="Generic") as exc:
                 cat.ids_for("cisco", ["QSFP-DD"])
         assert "no manufacturer" in str(exc.value)
+        assert "set its slug to 'qsfp-dd'" in str(exc.value), "the catalog slug check refuses the old slug"
         assert not server.sent("POST", "module_bay_types")
         assert len([line for line in handle.lines if "QSFP-DD" in line]) == 1
+
+    def test_a_generic_object_with_the_catalog_slug_needs_only_the_manufacturer_removed(self, catalog):
+        generic = {"id": 9, "name": "Generic", "slug": "generic"}
+        cat, _ = catalog(
+            module_bay_types=[{"id": 8, "name": "QSFP-DD", "slug": "qsfp-dd", "manufacturer": generic}],
+            manufacturers=(*DEFAULT_MANUFACTURERS, generic),
+        )
+        with pytest.raises(ModuleBayTypeError, match="remove the manufacturer") as exc:
+            cat.ids_for("cisco", ["QSFP-DD"])
+        assert "slug" not in str(exc.value)
+
+    def test_a_generic_object_beside_an_unscoped_one_asks_to_merge_them(self, catalog):
+        """(manufacturer, name) is unique with nulls not distinct, so the Generic one cannot lose its manufacturer."""
+        generic = {"id": 9, "name": "Generic", "slug": "generic"}
+        cat, server = catalog(
+            module_bay_types=[
+                {"id": 8, "name": "QSFP-DD", "slug": "generic-qsfp-dd", "manufacturer": generic},
+                {"id": 6, "name": "QSFP-DD", "slug": "qsfp-dd", "manufacturer": None},
+            ],
+            manufacturers=(*DEFAULT_MANUFACTURERS, generic),
+        )
+        with pytest.raises(ModuleBayTypeError) as exc:
+            cat.ids_for("cisco", ["QSFP-DD"])
+        message = str(exc.value)
+        assert "id 6" in message
+        assert "id 8" in message
+        assert "delete id 8" in message
+        assert "remove the manufacturer" not in message
+        assert not server.sent("POST", "module_bay_types")
 
     def test_a_generic_file_and_an_unscoped_file_of_one_name_are_refused(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Generic", "generic-sfp", "SFP")
