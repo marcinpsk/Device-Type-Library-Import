@@ -213,6 +213,39 @@ class TestUnscopedBayTypes:
         assert "id 8" in message
         assert "delete id 8" in message
         assert "remove the manufacturer" not in message
+        assert "slug" not in message
+        assert not server.sent("POST", "module_bay_types")
+
+    def test_the_merge_advice_names_the_slug_the_kept_bay_type_needs(self, catalog):
+        generic = {"id": 9, "name": "Generic", "slug": "generic"}
+        cat, _ = catalog(
+            module_bay_types=[
+                {"id": 8, "name": "QSFP-DD", "slug": "generic-qsfp-dd", "manufacturer": generic},
+                {"id": 6, "name": "QSFP-DD", "slug": "legacy-qsfp-dd", "manufacturer": None},
+            ],
+            manufacturers=(*DEFAULT_MANUFACTURERS, generic),
+        )
+        with pytest.raises(ModuleBayTypeError, match="set the slug of id 6 to 'qsfp-dd'"):
+            cat.ids_for("cisco", ["QSFP-DD"])
+
+    def test_a_twin_migrated_between_the_lookups_is_not_reported(self, catalog, monkeypatch):
+        """Both lookups then name the same record, and the advice would delete the only bay type left."""
+        import copy
+
+        generic = {"id": 9, "name": "Generic", "slug": "generic"}
+        twin = {"id": 8, "name": "QSFP-DD", "slug": "qsfp-dd", "manufacturer": generic}
+        cat, server = catalog(module_bay_types=[twin], manufacturers=(*DEFAULT_MANUFACTURERS, generic))
+        real_matches = server.matches
+
+        def matches(name, query):
+            found = [copy.deepcopy(record) for record in real_matches(name, query)]
+            if name == "module_bay_types" and query.get("manufacturer_id") == ["9"]:
+                server.collection(name)[0]["manufacturer"] = None  # another operator migrates it now
+            return found
+
+        monkeypatch.setattr(server, "matches", matches)
+
+        assert cat.ids_for("cisco", ["QSFP-DD"]) == [8]
         assert not server.sent("POST", "module_bay_types")
 
     def test_a_generic_file_and_an_unscoped_file_of_one_name_are_refused(self, tmp_path, catalog):

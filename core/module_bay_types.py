@@ -296,13 +296,17 @@ class ModuleBayTypeCatalog:
             f"the lookup of module bay type {entry['name']!r}",
             lambda: list(self._netbox.dcim.module_bay_types.filter(manufacturer_id="null", name=entry["name"])),
         )
+        if any(record.id == twin.id for record in unscoped):
+            return  # someone removed its manufacturer between the two lookups
         if unscoped:
+            kept = unscoped[0]
             # (manufacturer, name) is unique with nulls not distinct, so the twin cannot lose its manufacturer.
+            slug_step = f", set the slug of id {kept.id} to {entry['slug']!r}" if kept.slug != entry["slug"] else ""
             message = (
-                f"NetBox has module bay type {entry['name']!r} twice: id {unscoped[0].id} with no manufacturer "
+                f"NetBox has module bay type {entry['name']!r} twice: id {kept.id} with no manufacturer "
                 f"and id {twin.id} under manufacturer {GENERIC_MANUFACTURER!r}. In NetBox, move the module bays, "
-                f"module bay templates and module types that use id {twin.id} to id {unscoped[0].id}, "
-                f"delete id {twin.id}, then import again."
+                f"module bay templates and module types that use id {twin.id} to id {kept.id}, "
+                f"delete id {twin.id}{slug_step}, then import again."
             )
         else:
             slug_step = f" and set its slug to {entry['slug']!r}" if twin.slug != entry["slug"] else ""

@@ -368,7 +368,8 @@ and keep its id, so every reference stays:
 Then import again. If NetBox already has a bay type of that name with no manufacturer, NetBox
 refuses the edit, because a name is unique per manufacturer. In that case, move the module bays,
 module bay templates and module types from the `Generic` bay type to the one with no manufacturer,
-delete the `Generic` one, then import again. The importer message names both ids.
+delete the `Generic` one, and give the remaining one the library slug, then import again. The
+importer message names both ids and the slug to set.
 
 #### Component Removal (Use with Caution)
 
