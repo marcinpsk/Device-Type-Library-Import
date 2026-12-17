@@ -619,7 +619,7 @@ class ImportRun:
                 )
         else:
             vendors = all_vendors
-        if self.config.exclude_vendors:
+        if self.config.exclude_vendors and vendors:
             excluded = set(self.config.exclude_vendors)
             vendors = [vendor for vendor in vendors if vendor["slug"] not in excluded]
             if not vendors:

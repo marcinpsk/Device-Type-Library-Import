@@ -323,6 +323,18 @@ def test_discover_raises_when_the_exclusion_leaves_no_vendor(make_config, tmp_pa
         run.discover()
 
 
+def test_discover_accepts_an_exclusion_on_an_empty_library(make_config, tmp_path):
+    run = ImportRun(
+        make_config(exclude_vendors=("dahua",)),
+        _RepositoryBoundary(tmp_path, vendors=[]),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    assert run.discover().vendors == ()
+
+
 def test_discover_raises_a_typed_fatal_error_when_slug_selection_removes_the_vendor(make_config, tmp_path):
     class SlugResolvedRepository(_RepositoryBoundary):
         def resolve_slug_files(self, _slugs):
