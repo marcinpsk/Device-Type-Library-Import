@@ -470,9 +470,9 @@ class FakeNetBox:
 def write_module_bay_type(root, manufacturer, slug, name, description=None):
     """Write one module-bay-type catalog file where the devicetype-library puts it.
 
-    A *manufacturer* of None writes an entry with no manufacturer at the catalog root.
+    A *manufacturer* of None writes an entry with no manufacturer in the Generic folder.
     """
-    directory = root / "module-bay-types" / (manufacturer or "")
+    directory = root / "module-bay-types" / (manufacturer or "Generic")
     directory.mkdir(parents=True, exist_ok=True)
     body = f"name: {name}\nslug: {slug}\n"
     if manufacturer:

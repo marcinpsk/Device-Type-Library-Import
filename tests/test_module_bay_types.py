@@ -144,12 +144,19 @@ class TestUnscopedBayTypes:
         cat, _ = catalog()
         assert cat.identities_for("cisco", ["QSFP-DD"]) == frozenset({(None, "qsfp-dd")})
 
-    def test_an_entry_without_a_manufacturer_resolves_from_the_catalog_root(self, tmp_path, catalog):
+    def test_a_generic_folder_entry_without_a_manufacturer_resolves(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, None, "sfp-plus", "SFP+")
         cat, server = catalog(root=tmp_path)
         assert cat.identities_for("cisco", ["SFP+"]) == frozenset({(None, "sfp-plus")})
         cat.ids_for("cisco", ["SFP+"])
         assert server.sent("POST", "module_bay_types") == [{"name": "SFP+", "slug": "sfp-plus", "manufacturer": None}]
+
+    def test_a_file_in_the_catalog_root_is_not_read(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "mx304-re", "MX304-RE")
+        (tmp_path / "module-bay-types" / "sfp-plus.yaml").write_text("name: SFP+\nslug: sfp-plus\n", encoding="utf-8")
+        cat, _ = catalog(root=tmp_path)
+        with pytest.raises(ModuleBayTypeError, match="SFP"):
+            cat.identities_for("cisco", ["SFP+"])
 
     def test_the_existing_unscoped_object_is_reused(self, catalog):
         cat, server = catalog(
@@ -258,8 +265,8 @@ class TestUnscopedBayTypes:
     @pytest.mark.parametrize("value", ["''", "", "7"], ids=["blank", "null", "number"])
     def test_a_present_but_malformed_manufacturer_is_refused(self, tmp_path, catalog, value):
         """Only an absent key means no manufacturer; a bare or blank one is a half-written entry."""
-        directory = tmp_path / "module-bay-types"
-        directory.mkdir()
+        directory = tmp_path / "module-bay-types" / "Generic"
+        directory.mkdir(parents=True)
         (directory / "sfp.yaml").write_text(f"name: SFP\nslug: sfp\nmanufacturer: {value}\n", encoding="utf-8")
         cat, _ = catalog(root=tmp_path)
         with pytest.raises(ModuleBayCatalogError, match="manufacturer"):
@@ -375,18 +382,6 @@ class TestCatalogReading:
             {"name": "QSFP-DD", "slug": "juniper-qsfp-dd", "manufacturer": 1}
         ]
 
-    @pytest.mark.timeout(2)
-    def test_a_symlink_cycle_is_refused_at_load(self, tmp_path, catalog):
-        """Reject a linked directory cycle before catalog resolution can continue."""
-        write_module_bay_type(tmp_path, "Generic", "qsfp-dd", "QSFP-DD")
-        directory = tmp_path / "module-bay-types" / "Juniper"
-        directory.mkdir()
-        (directory / "cycle").symlink_to(directory, target_is_directory=True)
-        cat, _ = catalog(root=tmp_path)
-
-        with pytest.raises(ModuleBayCatalogError):
-            cat.identities_for("juniper", ["QSFP-DD"])
-
     def test_entry_without_a_description_is_created_without_one(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Generic", "sfp", "SFP")
         cat, server = catalog(root=tmp_path)
@@ -436,21 +431,21 @@ class TestCatalogReading:
         assert "sfp.yaml" in str(exc.value)
 
     def test_a_broken_catalog_is_read_once_not_on_every_lookup(self, tmp_path, catalog, monkeypatch):
-        """The load caches only on success, so a bad catalog re-walked the tree every time."""
+        """The load caches only on success, so a bad catalog re-read the directory every time."""
         import core.module_bay_types as module
 
         write_module_bay_type(tmp_path, "Generic", "sfp", "SFP")
         write_module_bay_type(tmp_path, "Generic", "sfp-again", "SFP")
         cat, _ = catalog(root=tmp_path)
 
-        walks = []
-        real_walk = module.os.walk
-        monkeypatch.setattr(module.os, "walk", lambda *a, **k: walks.append(1) or real_walk(*a, **k))
+        reads = []
+        real_scandir = module.os.scandir
+        monkeypatch.setattr(module.os, "scandir", lambda *a, **k: reads.append(1) or real_scandir(*a, **k))
 
         for _ in range(3):
             with pytest.raises(ModuleBayCatalogError):
                 cat.identities_for("generic", ["SFP"])
-        assert len(walks) == 1
+        assert len(reads) == 1
 
     def test_duplicate_scoped_entry_is_refused(self, tmp_path, catalog):
         """Two files claiming the same (manufacturer, name) would make a reference ambiguous."""
@@ -555,7 +550,7 @@ class TestACatalogFailureIsNotAPerComponentSkip:
 
 @pytest.mark.real_http
 class TestUnreadableCatalogDirectory:
-    """os.walk swallows a directory it cannot read, which silently shrinks the catalog."""
+    """A directory the catalog cannot read must fail the load, not silently shrink the catalog."""
 
     def test_an_unreadable_vendor_directory_is_not_silently_skipped(self, tmp_path, catalog):
         """The owner-scoped entry would vanish and the name would resolve to Generic instead."""

@@ -161,58 +161,51 @@ class ModuleBayTypeCatalog:
         return self._entries
 
     def _read_catalog(self):
-        """Walk the catalog directory and return every entry, indexed by (manufacturer, name)."""
+        """Read every catalog file and return its entries, indexed by (manufacturer, name)."""
+        entries = {}
+        for path in self._catalog_files():
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    data = yaml.safe_load(handle)
+            except (OSError, yaml.YAMLError) as exc:
+                raise ModuleBayCatalogError(f"Module bay type catalog file {path!r} could not be read: {exc}") from exc
+            if data is None:
+                continue  # an empty or comment-only document is not an entry
+            if not isinstance(data, dict):
+                raise ModuleBayCatalogError(f"Module bay type in {path!r} is not a mapping, got {type(data).__name__}")
+            # Reject a half-written entry here; the readers index on name and dereference slug.
+            # An absent manufacturer means none; a present one must be a name.
+            required = ("name", "slug", "manufacturer") if "manufacturer" in data else ("name", "slug")
+            invalid = [field for field in required if not isinstance(data.get(field), str) or not data[field].strip()]
+            if invalid:
+                raise ModuleBayCatalogError(
+                    f"Module bay type in {path!r} is missing or malformed: {', '.join(invalid)}"
+                )
+            owner = data.get("manufacturer")
+            if owner is not None and manufacturer_slug(owner) == manufacturer_slug(GENERIC_MANUFACTURER):
+                owner = None
+            entry = {**data, "manufacturer": owner}
+            key = (_scope(entry), entry["name"])
+            if key in entries:
+                raise ModuleBayCatalogError(f"Duplicate module bay type {key[1]!r} for manufacturer {key[0]!r}")
+            entries[key] = entry
+        return entries
 
-        def _unreadable(exc):
-            # os.walk skips a directory it cannot read; a short catalog resolves to the
-            # wrong entry rather than failing, so make the traversal error terminal.
+    def _catalog_files(self):
+        """Return each YAML file in a folder of the catalog directory, the only place the library puts one."""
+        try:
+            with os.scandir(self._catalog_dir) as found:
+                folders = sorted(entry.path for entry in found if entry.is_dir())
+            return [
+                os.path.join(folder, name)
+                for folder in folders
+                for name in sorted(os.listdir(folder))
+                if name.endswith((".yaml", ".yml"))
+            ]
+        except OSError as exc:
             raise ModuleBayCatalogError(
                 f"Module bay type catalog directory {exc.filename!r} could not be read: {exc}"
             ) from exc
-
-        entries = {}
-        visited_paths = set()
-        for root, _dirs, files in os.walk(self._catalog_dir, onerror=_unreadable, followlinks=True):
-            real_path = os.path.realpath(root)
-            if real_path in visited_paths:
-                raise ModuleBayCatalogError(f"Module bay type catalog directory {root!r} repeats a visited directory")
-            visited_paths.add(real_path)
-            for filename in sorted(files):
-                if not filename.endswith((".yaml", ".yml")):
-                    continue
-                path = os.path.join(root, filename)
-                try:
-                    with open(path, encoding="utf-8") as handle:
-                        data = yaml.safe_load(handle)
-                except (OSError, yaml.YAMLError) as exc:
-                    raise ModuleBayCatalogError(
-                        f"Module bay type catalog file {path!r} could not be read: {exc}"
-                    ) from exc
-                if data is None:
-                    continue  # an empty or comment-only document is not an entry
-                if not isinstance(data, dict):
-                    raise ModuleBayCatalogError(
-                        f"Module bay type in {path!r} is not a mapping, got {type(data).__name__}"
-                    )
-                # Reject a half-written entry here; the readers index on name and dereference slug.
-                # An absent manufacturer means none; a present one must be a name.
-                required = ("name", "slug", "manufacturer") if "manufacturer" in data else ("name", "slug")
-                invalid = [
-                    field for field in required if not isinstance(data.get(field), str) or not data[field].strip()
-                ]
-                if invalid:
-                    raise ModuleBayCatalogError(
-                        f"Module bay type in {path!r} is missing or malformed: {', '.join(invalid)}"
-                    )
-                owner = data.get("manufacturer")
-                if owner is not None and manufacturer_slug(owner) == manufacturer_slug(GENERIC_MANUFACTURER):
-                    owner = None
-                entry = {**data, "manufacturer": owner}
-                key = (_scope(entry), entry["name"])
-                if key in entries:
-                    raise ModuleBayCatalogError(f"Duplicate module bay type {key[1]!r} for manufacturer {key[0]!r}")
-                entries[key] = entry
-        return entries
 
     @staticmethod
     def _request(action, description, *args, **kwargs):

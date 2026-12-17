@@ -352,8 +352,10 @@ This will:
 
 #### Module Bay Types
 
-The importer creates a bay type from `module-bay-types/` with no manufacturer when its file
-has no `manufacturer` or has `manufacturer: Generic`. NetBox's own YAML import looks for a
+The importer reads the bay type files in each folder of `module-bay-types/`: one folder per
+manufacturer, and `Generic/` for bay types with no manufacturer. It does not read files in the
+`module-bay-types/` root. It creates a bay type with no manufacturer when its file has no
+`manufacturer` or has `manufacturer: Generic`. NetBox's own YAML import looks for a
 bay type only under the device's manufacturer or with no manufacturer, so this keeps both
 import paths in agreement.
 
