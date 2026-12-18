@@ -1,8 +1,9 @@
 """A relation assigned from the wrong manufacturer scope must be detected as a change.
 
 The catalog resolves a reference name in the owning manufacturer's scope first and only
-then in Generic.  If NetBox already holds the Generic object where the owner has one of
-its own, comparing names alone reports equality and the wrong object survives.
+then among bay types with no manufacturer (the library's Generic entries).  If NetBox
+already holds another scope's object, comparing names alone reports equality and the
+wrong object survives.
 """
 
 import pytest
@@ -109,18 +110,22 @@ def test_right_scope_assignment_is_left_alone(two_scope_catalog):
     assert changes == []
 
 
-def test_generic_fallback_is_correct_when_the_owner_has_no_such_class(two_scope_catalog):
-    """A Nokia bay resolves X to Generic's X, so holding Generic's X is right."""
-    catalog = ModuleBayTypeCatalog(None, two_scope_catalog, Handle())
-    detector = _detector(catalog)
+def test_unscoped_fallback_is_correct_when_the_owner_has_no_such_class(two_scope_catalog):
+    """A Nokia bay resolves X to the library's Generic X, which NetBox holds with no manufacturer."""
+    detector = _detector(ModuleBayTypeCatalog(None, two_scope_catalog, Handle()))
+    netbox_comp = NetBoxBay("Slot 0", [{"name": "X", "slug": "generic-x", "manufacturer": None}])
 
-    yaml_comp = {"name": "Slot 0", "module_bay_types": ["X"]}
+    assert _changes(detector, {"name": "Slot 0", "module_bay_types": ["X"]}, netbox_comp, manufacturer="nokia") == []
+
+
+def test_a_generic_scoped_object_is_not_the_unscoped_one(two_scope_catalog):
+    """NetBox still holding X under the Generic manufacturer differs, so the write path can report it."""
+    detector = _detector(ModuleBayTypeCatalog(None, two_scope_catalog, Handle()))
     netbox_comp = NetBoxBay("Slot 0", [Related("X", "generic-x", "generic")])
 
-    changes = detector._compare_component_properties(
-        yaml_comp, netbox_comp, ["module_bay_types"], comp_type="module-bays", manufacturer="nokia"
-    )
-    assert changes == []
+    changes = _changes(detector, {"name": "Slot 0", "module_bay_types": ["X"]}, netbox_comp, manufacturer="nokia")
+
+    assert [c.property_name for c in changes] == ["module_bay_types"]
 
 
 def _changes(detector, yaml_comp, netbox_comp, manufacturer="acme"):

@@ -1696,6 +1696,7 @@ class TestDirectHelpers:
             remove_unmanaged_types=False,
             force_resolve_conflicts=False,
             slugs=[],
+            exclude_vendors=None,
             verify_images=True,
         )
         with pytest.raises(SystemExit):
@@ -1715,6 +1716,7 @@ class TestDirectHelpers:
             remove_unmanaged_types=False,
             force_resolve_conflicts=True,
             slugs=[],
+            exclude_vendors=None,
             verify_images=False,
         )
         with pytest.raises(SystemExit):

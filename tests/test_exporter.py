@@ -631,6 +631,28 @@ class TestExporterDirWritable:
         assert export_dir.exists()
 
 
+class TestRepoVendorKeys:
+    """Export keys library types by the manufacturer slug the importer gave NetBox."""
+
+    def test_a_vendor_name_with_an_underscore_keys_by_the_importer_slug(self, tmp_path):
+        from core.normalization import slugify
+
+        repo = tmp_path / "repo"
+        for root, body in (
+            ("device-types", "manufacturer: Acme_Co\nmodel: Box\nslug: acme_co-box\n"),
+            ("module-types", "manufacturer: Acme_Co\nmodel: Card\n"),
+            ("rack-types", "manufacturer: Acme_Co\nmodel: Rack\n"),
+        ):
+            (repo / root / "Acme_Co").mkdir(parents=True)
+            (repo / root / "Acme_Co" / "item.yaml").write_text(body, encoding="utf-8")
+        netbox_slug = slugify("Acme_Co")
+        exporter = Exporter(_make_settings(tmp_path), _make_handle(), str(tmp_path / "extra"), False, (netbox_slug,))
+
+        assert set(exporter._load_repo_device_types()) == {(netbox_slug, "acme_co-box")}
+        assert set(exporter._load_repo_module_types()) == {(netbox_slug, "Card")}
+        assert set(exporter._load_repo_rack_types()) == {(netbox_slug, "Rack")}
+
+
 class TestDetermineExportSet:
     """Test the three export triggers."""
 

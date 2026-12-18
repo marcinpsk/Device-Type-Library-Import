@@ -5,6 +5,7 @@ real ComponentCache, so the prefetch, the index and the fallbacks are the code u
 test rather than a mock's idea of them.
 """
 
+import itertools
 import threading
 import time
 from typing import ClassVar
@@ -348,6 +349,9 @@ class TestPrefetch:
 
     def test_each_prefetch_worker_owns_and_closes_its_graphql_client(self):
         """Concurrent endpoint requests must not share a requests session."""
+        # The first two fetches wait for each other, so the first worker cannot go idle and take every task.
+        first_two = threading.Barrier(2, timeout=5)
+        calls = itertools.count()
 
         class WorkerClient:
             instances: ClassVar[list] = []
@@ -359,7 +363,8 @@ class TestPrefetch:
 
             def get_component_templates(self, endpoint_name, manufacturer_slug=None, on_page=None):
                 self.thread_id = threading.get_ident()
-                time.sleep(0.05)
+                if next(calls) < 2:
+                    first_two.wait()
                 return []
 
             def close(self):

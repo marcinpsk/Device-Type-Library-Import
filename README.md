@@ -266,6 +266,7 @@ and device, creating anything that is missing from NetBox while skipping entries
 | `REPO_PATH` | | `./repo` | Local path where the library is cloned. Accepts absolute or relative paths. |
 | `VENDORS` | | all | Comma-separated vendors to import (same effect as `--vendors`) |
 | `SLUGS` | | all | Space-separated device-type slug substrings (same effect as `--slugs`) |
+| `EXCLUDE_VENDORS` | | none | Comma-separated vendors to leave out of an import (same effect as `--exclude-vendors`) |
 | `IGNORE_SSL_ERRORS` | | `False` | Set `True` to skip TLS verification (dev only) |
 | `GRAPHQL_PAGE_SIZE` | | `5000` | Items per GraphQL page |
 | `PRELOAD_THREADS` | | `8` | Threads for concurrent component preloading |
@@ -299,6 +300,13 @@ uv run nb-dt-import.py --slugs x440-g2            # Imports 11 network switch de
 uv run nb-dt-import.py --slugs ap4433a,ap7526     # Imports two specific PDUs
 ```
 
+To import every vendor except some, list the ones to leave out. The exclusion applies after
+`--vendors`:
+
+```shell
+uv run nb-dt-import.py --exclude-vendors dahua,hikvision
+```
+
 `--vendors` and `--slugs` can be combined:
 
 ```shell
@@ -310,6 +318,7 @@ uv run nb-dt-import.py --vendors "Palo Alto" --slugs 440
 | Argument | Default | Description |
 | --- | --- | --- |
 | `--vendors` | all | Comma- or space-separated list of vendors to import (e.g. `apc cisco`) |
+| `--exclude-vendors` | none | Comma- or space-separated list of vendors to leave out of an import |
 | `--slugs` | all | Comma- or space-separated device-type slug substrings to filter (partial match) |
 | `--url` / `--git` | community library | Git URL of the device-type library to clone |
 | `--branch` | `master` | Git branch to check out from the repo |
@@ -340,6 +349,29 @@ This will:
 - Update properties of existing components if they've changed
 - Update device type properties (u_height, part_number, etc.) if they've changed
 - **Report** components that exist in NetBox but are missing from YAML (won't delete by default)
+
+#### Module Bay Types
+
+The importer reads the bay type files in each folder of `module-bay-types/`: one folder per
+manufacturer, and `Generic/` for bay types with no manufacturer. It does not read files in the
+`module-bay-types/` root. It creates a bay type with no manufacturer when its file has no
+`manufacturer` or has `manufacturer: Generic`. NetBox's own YAML import looks for a
+bay type only under the device's manufacturer or with no manufacturer, so this keeps both
+import paths in agreement.
+
+If NetBox already holds such a bay type under the `Generic` manufacturer, the importer
+reports it and skips each component that references it. It does not create a second bay type,
+because device bays and modules would keep the old one. To continue, edit that bay type in NetBox
+and keep its id, so every reference stays:
+
+- Remove its manufacturer.
+- If its slug differs from the slug in the library file, set the library slug.
+
+Then import again. If NetBox already has a bay type of that name with no manufacturer, NetBox
+refuses the edit, because a name is unique per manufacturer. In that case, move the module bays,
+module bay templates and module types from the `Generic` bay type to the one with no manufacturer,
+delete the `Generic` one, and give the remaining one the library slug, then import again. The
+importer message names both ids and the slug to set.
 
 #### Component Removal (Use with Caution)
 
@@ -494,12 +526,12 @@ docker run --rm --env-file .env \
 ```
 
 Because it is an export, the import-only flags are rejected rather than ignored:
-`--update`, `--only-new`, `--remove-components`, `--remove-unmanaged-types`, `--slugs`,
+`--update`, `--only-new`, `--remove-components`, `--remove-unmanaged-types`, `--slugs`, `--exclude-vendors`,
 `--verify-images`, and `--force-resolve-conflicts` all exit with an error. `--vendors` still
 works, and narrows the export to those manufacturers.
 
-`SLUGS` in the environment is a default for imports, not an explicit flag, so an export reports
-that it is ignoring the value and continues. The same environment file therefore works for both
+`SLUGS` and `EXCLUDE_VENDORS` in the environment are defaults for imports, not explicit flags, so
+an export reports that it is ignoring them and continues. The same environment file therefore works for both
 modes.
 
 We're happy about any pull requests!

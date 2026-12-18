@@ -7,7 +7,6 @@ import pickle
 import posixpath
 from collections.abc import Sequence
 from glob import escape, glob
-from re import sub as re_sub
 from urllib.parse import urlparse
 
 import yaml
@@ -15,7 +14,7 @@ from git import Repo, exc
 
 from core.config import LOCAL_REPO_URL, is_local_repo_url
 from core.errors import FatalError, UnknownError
-from core.normalization import is_explicit_list
+from core.normalization import is_explicit_list, slugify
 
 # Top-level directories that make a checkout a device-type library.
 LIBRARY_TYPE_DIRS = ("device-types", "module-types", "rack-types")
@@ -471,7 +470,7 @@ def parse_single_file(file):
         manufacturer = data["manufacturer"]
         # Use only slug for manufacturer lookup - more resilient to case mismatches
         # (e.g., RuggedCOM vs RuggedCom in upstream data)
-        data["manufacturer"] = {"slug": re_sub(r"\W+", "-", manufacturer.lower())}
+        data["manufacturer"] = {"slug": slugify(manufacturer)}
         profile = data.get("profile")
         if isinstance(profile, str):
             data["profile"] = {"name": profile}
@@ -601,7 +600,7 @@ class DTLRepo:
 
     def slug_format(self, name):
         """Convert *name* to a slug by lowercasing and replacing non-word characters with hyphens."""
-        return re_sub(r"\W+", "-", name.lower())
+        return slugify(name)
 
     def pull_repo(self):
         """Pull the latest changes for the configured branch from the existing local repository.
@@ -671,8 +670,8 @@ class DTLRepo:
         Args:
             base_path (str): Directory path containing vendor subdirectories (each vendor
                 folder contains device YAML files).
-            vendors (list, optional): List of vendor names (case-insensitive) to include;
-                if omitted, all vendors are considered.
+            vendors (list, optional): Vendor slugs to include; a folder matches when its slug is
+                in the list. If omitted, all vendors are considered.
 
         Returns:
             tuple[list, list]: A pair of (files, discovered_vendors) where files is a list
@@ -687,7 +686,7 @@ class DTLRepo:
         discovered_vendors = []
         vendor_dirs = os.listdir(base_path)
 
-        for folder in [vendor for vendor in vendor_dirs if not vendors or vendor.casefold() in vendors]:
+        for folder in [vendor for vendor in vendor_dirs if not vendors or self.slug_format(vendor) in vendors]:
             if folder.casefold() != "testing":
                 discovered_vendors.append({"name": folder, "slug": self.slug_format(folder)})
                 for extension in self.yaml_extensions:

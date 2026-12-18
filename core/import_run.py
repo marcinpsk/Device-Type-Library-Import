@@ -492,6 +492,8 @@ def _log_import_filters(handle, config):
     """Log active vendor and slug filters."""
     if config.vendors:
         handle.log(f"Importing vendors: {', '.join(config.vendors)}")
+    if config.exclude_vendors:
+        handle.log(f"Excluding vendors: {', '.join(config.exclude_vendors)}")
     if config.slugs:
         handle.log(f"Filtering by slugs: {', '.join(config.slugs)}")
 
@@ -548,14 +550,14 @@ def _log_run_summary(handle, summary):
         handle.log("These duplicates would otherwise oscillate on every run. Please report/fix them upstream.")
 
 
-def _parse_vendor_files(repo, base_path, vendor_name, slugs):
+def _parse_vendor_files(repo, base_path, vendor_slug, slugs):
     """Parse one vendor's types under *base_path*, treating an absent type root as empty.
 
     A local library may ship only some of the three type roots, which is a layout, not a fault.
     """
     if not os.path.isdir(base_path):
         return []
-    files, _ = repo.get_devices(base_path, [vendor_name.casefold()])
+    files, _ = repo.get_devices(base_path, [vendor_slug])
     return repo.parse_files(files, slugs=slugs)
 
 
@@ -617,6 +619,13 @@ class ImportRun:
                 )
         else:
             vendors = all_vendors
+        if self.config.exclude_vendors and vendors:
+            excluded = set(self.config.exclude_vendors)
+            vendors = [vendor for vendor in vendors if vendor["slug"] not in excluded]
+            if not vendors:
+                raise VendorSelectionError(
+                    f"Every selected vendor is excluded by --exclude-vendors: {', '.join(self.config.exclude_vendors)}"
+                )
 
         vendors, slug_matches = self._match_slugs(vendors, devices_path, modules_path, racks_path)
         if self.config.vendors and not vendors:
@@ -649,12 +658,12 @@ class ImportRun:
         matches = {}
         for vendor in vendors:
             if device_files is None:
-                device_types = _parse_vendor_files(self.repo, devices_path, vendor["name"], slugs)
+                device_types = _parse_vendor_files(self.repo, devices_path, vendor["slug"], slugs)
             else:
                 files = device_files.get(vendor["slug"], [])
                 device_types = self.repo.parse_files(files, slugs=slugs) if files else []
-            module_types = _parse_vendor_files(self.repo, modules_path, vendor["name"], slugs)
-            rack_types = _parse_vendor_files(self.repo, racks_path, vendor["name"], slugs)
+            module_types = _parse_vendor_files(self.repo, modules_path, vendor["slug"], slugs)
+            rack_types = _parse_vendor_files(self.repo, racks_path, vendor["slug"], slugs)
             if device_types or module_types or rack_types:
                 matches[vendor["slug"]] = (device_types, module_types, rack_types)
 
@@ -666,9 +675,9 @@ class ImportRun:
         if selection.slug_matches is not None:
             device_types, module_types, rack_types = selection.slug_matches[vendor["slug"]]
         else:
-            device_types = _parse_vendor_files(self.repo, selection.devices_path, vendor["name"], [])
-            module_types = _parse_vendor_files(self.repo, selection.modules_path, vendor["name"], [])
-            rack_types = _parse_vendor_files(self.repo, selection.racks_path, vendor["name"], [])
+            device_types = _parse_vendor_files(self.repo, selection.devices_path, vendor["slug"], [])
+            module_types = _parse_vendor_files(self.repo, selection.modules_path, vendor["slug"], [])
+            rack_types = _parse_vendor_files(self.repo, selection.racks_path, vendor["slug"], [])
 
         return VendorPlan(
             vendor=vendor,

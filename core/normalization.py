@@ -1,5 +1,16 @@
 """Shared value-normalization helpers for YAML-vs-NetBox comparisons."""
 
+import re
+
+
+def slugify(name):
+    """Return the slug of a vendor or manufacturer name: lowercase, each run of non-word characters as one hyphen.
+
+    Library folders, YAML manufacturers, vendor filters and the bay type catalog all use this rule,
+    so a filter always meets the folder it names.
+    """
+    return re.sub(r"\W+", "-", name.lower())
+
 
 def is_explicit_list(value):
     """Only an explicit YAML list manages a relation; null leaves it unmanaged."""

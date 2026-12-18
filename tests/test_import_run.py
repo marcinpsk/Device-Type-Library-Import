@@ -238,6 +238,103 @@ def test_discover_raises_a_typed_fatal_error_when_no_vendor_matches(make_config,
         run.discover()
 
 
+def test_plan_vendor_selects_files_by_the_vendor_slug(make_config, tmp_path):
+    """A folder name reduced another way can match a different vendor's folder (Strasse for Straße)."""
+
+    class RecordingRepository(_RepositoryBoundary):
+        def __init__(self, root, **kwargs):
+            super().__init__(root, **kwargs)
+            self.selected = []
+
+        def get_devices(self, path, vendors):
+            self.selected.append(list(vendors))
+            return _RepositoryBoundary.get_devices(path, vendors)
+
+    repo = RecordingRepository(tmp_path, vendors=[{"name": "Straße", "slug": "straße"}])
+    run = ImportRun(make_config(), repo, _NetBoxBoundary(), LogHandler(False), _ProgressFactory())
+
+    selection = run.discover()
+    run.plan_vendor(selection, selection.vendors[0])
+
+    assert repo.selected == [["straße"], ["straße"], ["straße"]]
+
+
+def test_slug_selection_reads_files_by_the_vendor_slug(make_config, tmp_path):
+    """The --slugs path selects files too, and must not let a folder of another vendor in."""
+
+    class RecordingRepository(_RepositoryBoundary):
+        def __init__(self, root, **kwargs):
+            super().__init__(root, **kwargs)
+            self.selected = []
+
+        def get_devices(self, path, vendors):
+            self.selected.append(list(vendors))
+            return _RepositoryBoundary.get_devices(path, vendors)
+
+    repo = RecordingRepository(tmp_path, vendors=[{"name": "Straße", "slug": "straße"}])
+    run = ImportRun(make_config(slugs=("box",)), repo, _NetBoxBoundary(), LogHandler(False), _ProgressFactory())
+
+    run.discover()
+
+    assert repo.selected == [["straße"], ["straße"], ["straße"]]
+
+
+def test_discover_leaves_out_the_excluded_vendors(make_config, tmp_path):
+    vendors = [
+        {"name": "Cisco", "slug": "cisco"},
+        {"name": "Dahua", "slug": "dahua"},
+        {"name": "Arecont Vision", "slug": "arecont-vision"},
+    ]
+    handle = LogHandler(False)
+    run = ImportRun(
+        make_config(exclude_vendors=("dahua", "arecont-vision")),
+        _RepositoryBoundary(tmp_path, vendors=vendors),
+        _NetBoxBoundary(),
+        handle,
+        _ProgressFactory(),
+    )
+
+    assert [vendor["slug"] for vendor in run.discover().vendors] == ["cisco"]
+
+
+def test_discover_applies_the_exclusion_after_the_vendor_list(make_config, tmp_path):
+    vendors = [{"name": "Cisco", "slug": "cisco"}, {"name": "Dahua", "slug": "dahua"}]
+    run = ImportRun(
+        make_config(vendors=("cisco", "dahua"), exclude_vendors=("dahua",)),
+        _RepositoryBoundary(tmp_path, vendors=vendors),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    assert [vendor["slug"] for vendor in run.discover().vendors] == ["cisco"]
+
+
+def test_discover_raises_when_the_exclusion_leaves_no_vendor(make_config, tmp_path):
+    run = ImportRun(
+        make_config(vendors=("vendor-one",), exclude_vendors=("vendor-one",)),
+        _RepositoryBoundary(tmp_path),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    with pytest.raises(VendorSelectionError, match="excluded"):
+        run.discover()
+
+
+def test_discover_accepts_an_exclusion_on_an_empty_library(make_config, tmp_path):
+    run = ImportRun(
+        make_config(exclude_vendors=("dahua",)),
+        _RepositoryBoundary(tmp_path, vendors=[]),
+        _NetBoxBoundary(),
+        LogHandler(False),
+        _ProgressFactory(),
+    )
+
+    assert run.discover().vendors == ()
+
+
 def test_discover_raises_a_typed_fatal_error_when_slug_selection_removes_the_vendor(make_config, tmp_path):
     class SlugResolvedRepository(_RepositoryBoundary):
         def resolve_slug_files(self, _slugs):
