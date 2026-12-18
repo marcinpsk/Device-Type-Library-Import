@@ -1517,7 +1517,7 @@ class TestExportDiffFlags:
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "--native-tls", "nb-dt-import.py", "--help"],
+            [sys.executable, "nb-dt-import.py", "--help"],
             capture_output=True,
             text=True,
             cwd=_PROJECT_ROOT,
@@ -1530,7 +1530,7 @@ class TestExportDiffFlags:
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "--native-tls", "nb-dt-import.py", "--export-diff", "--update"],
+            [sys.executable, "nb-dt-import.py", "--export-diff", "--update"],
             capture_output=True,
             text=True,
             cwd=_PROJECT_ROOT,
@@ -1542,7 +1542,7 @@ class TestExportDiffFlags:
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "--native-tls", "nb-dt-import.py", "--export-diff", "--only-new"],
+            [sys.executable, "nb-dt-import.py", "--export-diff", "--only-new"],
             capture_output=True,
             text=True,
             cwd=_PROJECT_ROOT,
@@ -1554,7 +1554,7 @@ class TestExportDiffFlags:
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "--native-tls", "nb-dt-import.py", "--export-diff", "--remove-components"],
+            [sys.executable, "nb-dt-import.py", "--export-diff", "--remove-components"],
             capture_output=True,
             text=True,
             cwd=_PROJECT_ROOT,
@@ -1579,7 +1579,7 @@ class TestExportDiffFlags:
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "--native-tls", "nb-dt-import.py", "--export-diff", "--slugs", "ap4431"],
+            [sys.executable, "nb-dt-import.py", "--export-diff", "--slugs", "ap4431"],
             capture_output=True,
             text=True,
             cwd=_PROJECT_ROOT,
