@@ -2,6 +2,108 @@
 
 <!-- version list -->
 
+## v1.11.0 (2026-12-18)
+
+### Bug Fixes
+
+- Module bay type vendor (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **repo**: Add repo_url=local sentinel to bypass git entirely (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **repo**: Validate the local library layout and share the check with export (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **repo**: Validate the local library layout and share the check with export (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **import**: Treat an absent type root as empty instead of crashing (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Default front-port positions for pre-4.5 servers (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Treat an omitted front-port positions as the default (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **config**: Report a netbox_url that sends the token in cleartext (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Separate a catalog load failure from a name miss (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- Close the paths that resolve a short catalog to the wrong entry (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- Stop three silent data paths the adversarial review found (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **mappings**: Report legacy truncation and detect a legacy rear-port move (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **mappings**: Name the stanza as authoritative instead of blaming a conflict (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **mappings**: Only an explicit list may clear a relation (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **mappings**: Clearing a mapping now obeys --remove-components (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **import**: Normalize a naive started_at at construction (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Update the profile and attribute data of existing module types (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Drop the old profile's attributes when the profile changes (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Restore the old profile when a profile change fails (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Make the profile-change restore survive lost replies (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Restore the profile after any transport error (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Restore the profile after any failed profile change (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Keep declared empty attributes and restore after a failed clear (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **netbox**: Retry broken write replies without repeating a committed write (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **netbox**: Retry writes after a cut-off or non-json reply (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **netbox**: Look up a created object before retrying its write (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **images**: Retry image uploads and deletes through pynetbox (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **netbox**: Give each rest call a timeout (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **retry**: Look up a bulk create in chunks of 50 keys (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **repo**: Bind git to the library checkout on a pull (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **repo**: Ignore every inherited git location variable in open_repo (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **slugs**: Find definitions that the upstream index does not list (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Fill default port-mapping positions before the compare (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Compare relation-name lists without their order (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **images**: Do not take an old attachment as the retried upload (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Keep the catalog identity on retry and symlinks (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **relations**: Treat an unscoped module bay type as its own identity (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Send an explicit attribute_data null as null on update (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **vendors**: Reduce vendor filters with the slug rule of discovery (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Give a twin report that leads to a clean import (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **vendors**: Select a vendor's files by slug (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Complete the twin merge advice (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Key library types by the importer's manufacturer slug (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **import**: Accept an exclusion when the library has no vendors (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+
+
+### Chores
+
+- **lint**: Widen the ruff rule set and clear what it found (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **lint**: Widen the ruff rule set and clear what it found (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **lint**: Satisfy the widened rules for code added on develop (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **deps-dev**: Bump types-pyyaml (#177, [`ebc7eb1`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/ebc7eb17cfc685474e4d367ca6419481ae94b673))
+- **deps**: Bump astral-sh/setup-uv (#176, [`3535bfd`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/3535bfdc8f4bba9c79164f95ed020df8892ebc45))
+- **deps**: Bump amannn/action-semantic-pull-request (#172, [`3182b41`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/3182b415f6edc0bcba4cf033eaf9cae63a81939e))
+- **deps**: Bump filelock from 4.2.1 to 4.3.0 (#171, [`32c0ee6`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/32c0ee621e0222102a3e13041375cff164bd1380))
+- **deps**: Bump the python-deps group with 4 updates (#169, [`4db6efe`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/4db6efe9c4fa225457dd75d2424e8b8a149ce297))
+- **deps**: Bump the github-actions group with 2 updates (#168, [`3f0b0e4`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/3f0b0e45e2f2169d0b3a1e830502391edca77de2))
+- **deps-dev**: Bump the python-deps group with 2 updates (#167, [`9bc7143`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/9bc714331527e660631df51359cb29716bfb2a2c))
+- **deps**: Bump python (#166, [`f0def1b`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/f0def1bffbb75aca16a00f0017442ce79007d967))
+- **deps**: Bump the github-actions group with 2 updates (#164, [`fc546c7`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/fc546c7d1089a3ea9bffa0d542723f0bdbea735e))
+
+
+### Code Style
+
+- Apply the ruff autofix sweep (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+
+
+### Features
+
+- **module-bay-types**: Carry netbox 4.7 module bay types through the importer (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Write the netbox 4.5 port-mappings stanza (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **export**: Report module bays exported without a position (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **import**: Add --exclude-vendors and exclude_vendors (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Create generic bay types with no manufacturer (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+
+
+### Refactoring
+
+- Drop version branches unreachable at the netbox 4.3 floor (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- Remove two ways for the same fact to be stated twice (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-types**: Compare type relations through _relation_change (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **module-bay-types**: Read only the catalog folders, not the root (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+
+
+### Testing
+
+- **module-bay-types**: Restore the vendor directory owner-only (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- Split composite assertions and drop a useless lambda (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- Keep fakenetbox ids unique and skip the write-retry backoff (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **component-cache**: Make the per-worker client test deterministic (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+- **vendors**: Cover file selection on the --slugs path (#178, [`46e6524`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/46e65242cc99b37f565332fe65c8f796fa9c10f3))
+
+
+
+### Contributors
+
+@dependabot[bot], @marcinpsk
+
 ## v1.10.0 (2026-11-17)
 
 ### Chores
