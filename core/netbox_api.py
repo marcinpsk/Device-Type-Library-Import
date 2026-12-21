@@ -475,6 +475,7 @@ class NetBox:
             module_partial_update=0,
             rack_type_added=0,
             rack_type_updated=0,
+            module_bay_type_updated=0,
             images=0,
             properties_updated=0,
             components_updated=0,
@@ -646,6 +647,19 @@ class NetBox:
         if supports_module_bay_types(nb_version):
             self.module_bay_types = True
             self.handle.log(f"Netbox version {nb_version} found. Module bay types are supported.")
+
+    def update_module_bay_types(self, vendor_slugs):
+        """Write the catalog's description and comments to the bay types NetBox already has (--update)."""
+        if not self.module_bay_types:
+            return
+        from core.module_bay_types import ModuleBayTypeError
+
+        try:
+            updated = self.device_types.module_bay_type_catalog.update_existing(set(vendor_slugs))
+        except ModuleBayTypeError as exc:
+            self.handle.log(str(exc))
+            return
+        self.counter.update({"module_bay_type_updated": updated})
 
     def get_manufacturers(self):
         """Fetch all manufacturers from NetBox via GraphQL and return them indexed by name."""

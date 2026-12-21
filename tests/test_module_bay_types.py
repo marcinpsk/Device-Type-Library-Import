@@ -573,3 +573,163 @@ class TestUnreadableCatalogDirectory:
                 resolver.identities_for("Juniper", ["QSFP-DD"])
         finally:
             os.chmod(vendor_dir, 0o700)
+
+
+@pytest.mark.real_http
+class TestTextFields:
+    """The catalog's description and comments reach NetBox on create and, with --update, on change."""
+
+    def test_comments_are_sent_on_create(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot", comments="Fits the 7520")
+        cat, server = catalog(root=tmp_path)
+        cat.ids_for("juniper", ["XN-FAN"])
+        assert server.sent("POST", "module_bay_types") == [
+            {
+                "name": "XN-FAN",
+                "slug": "xn-fan",
+                "manufacturer": 1,
+                "description": "Fan slot",
+                "comments": "Fits the 7520",
+            }
+        ]
+
+    def test_a_changed_description_and_comments_are_patched(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot", comments="Fits the 7520")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 9,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                    "comments": "",
+                }
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == 1
+        assert server.sent("PATCH", "module_bay_types") == [
+            {"id": 9, "description": "Fan slot", "comments": "Fits the 7520"}
+        ]
+
+    def test_an_unchanged_bay_type_is_not_patched(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot", comments="Fits the 7520")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 9,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Fan slot",
+                    "comments": "Fits the 7520",
+                }
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == 0
+        assert not server.sent("PATCH", "module_bay_types")
+
+    def test_a_field_the_catalog_omits_is_not_cleared(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 9,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Fan slot",
+                    "comments": "Set in NetBox",
+                }
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == 0
+        assert not server.sent("PATCH", "module_bay_types")
+
+    def test_only_selected_vendors_and_unscoped_bay_types_are_updated(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "New Juniper text")
+        write_module_bay_type(tmp_path, "Cisco", "c-fan", "C-FAN", "New Cisco text")
+        write_module_bay_type(tmp_path, None, "sfp", "SFP", "New SFP text")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 1,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                },
+                {
+                    "id": 2,
+                    "name": "C-FAN",
+                    "slug": "c-fan",
+                    "manufacturer": {"id": 2, "slug": "cisco"},
+                    "description": "Old",
+                },
+                {"id": 3, "name": "SFP", "slug": "sfp", "manufacturer": None, "description": "Old"},
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == 2
+        patched = [entry["id"] for entry in server.sent("PATCH", "module_bay_types")]
+        assert sorted(patched) == [1, 3]
+
+    def test_a_bay_type_with_another_slug_is_left_for_resolution_to_report(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 9,
+                    "name": "XN-FAN",
+                    "slug": "other",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                }
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == 0
+        assert not server.sent("PATCH", "module_bay_types")
+
+    def test_a_bay_type_missing_from_netbox_is_not_created(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        cat, server = catalog(root=tmp_path)
+        assert cat.update_existing({"juniper"}) == 0
+        assert not server.sent("POST", "module_bay_types")
+
+    def test_a_library_without_a_catalog_has_nothing_to_update(self, tmp_path, catalog):
+        cat, server = catalog(root=tmp_path)
+        assert cat.update_existing({"juniper"}) == 0
+        assert not server.sent("GET", "module_bay_types")
+
+    def test_a_rejected_update_is_logged_and_the_rest_go_on(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        write_module_bay_type(tmp_path, "Juniper", "xn-pwr", "XN-PWR", "Power slot")
+        handle = Handle()
+        cat, server = catalog(
+            root=tmp_path,
+            handle=handle,
+            module_bay_types=[
+                {
+                    "id": 8,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                },
+                {
+                    "id": 9,
+                    "name": "XN-PWR",
+                    "slug": "xn-pwr",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                },
+            ],
+        )
+        server.errors[("PATCH", "module_bay_types")] = 400
+        assert cat.update_existing({"juniper"}) == 0
+        assert sorted(entry["id"] for entry in server.sent("PATCH", "module_bay_types")) == [8, 9]
+        assert sum("rejected" in line for line in handle.lines) == 2

@@ -18,7 +18,7 @@ import requests
 import yaml
 
 from core.errors import FatalError
-from core.normalization import slugify
+from core.normalization import slugify, values_equal
 from core.retry import call_with_retry, create_with_retry
 
 # Directory in the devicetype-library holding the catalog, one directory per manufacturer.
@@ -26,6 +26,9 @@ CATALOG_DIRNAME = "module-bay-types"
 
 # The library keeps industry-standard bay types under Generic; NetBox keeps them with no manufacturer.
 GENERIC_MANUFACTURER = "Generic"
+
+# Catalog fields the importer writes to NetBox as they are, on create and on --update.
+TEXT_FIELDS = ("description", "comments")
 
 
 def manufacturer_slug(name):
@@ -247,8 +250,7 @@ class ModuleBayTypeCatalog:
             return record.id
 
         payload = {"name": entry["name"], "slug": entry["slug"], "manufacturer": manufacturer_id}
-        if entry.get("description"):
-            payload["description"] = entry["description"]
+        payload.update({field: entry[field] for field in TEXT_FIELDS if entry.get(field)})
         created = self._request(
             create_with_retry,
             f"creating module bay type {entry['name']!r}",
@@ -261,6 +263,55 @@ class ModuleBayTypeCatalog:
             f"Module Bay Type Created: {entry['name']} ({entry['manufacturer'] or 'no manufacturer'}) - {created.id}"
         )
         return created.id
+
+    def update_existing(self, manufacturer_slugs):
+        """Write the catalog's text fields to the NetBox bay types that already exist, and return how many changed.
+
+        Covers the entries of *manufacturer_slugs* and every entry with no manufacturer.  A bay
+        type absent from NetBox stays absent: resolution creates it when a definition needs it.
+        A record with another slug is left alone too, because resolution reports that conflict.
+        """
+        if not os.path.isdir(self._catalog_dir):
+            return 0
+        entries = [
+            entry
+            for (scope, _name), entry in self._load_catalog().items()
+            if scope is None or scope in manufacturer_slugs
+        ]
+        records = self._request(
+            call_with_retry, "the lookup of module bay types", lambda: list(self._netbox.dcim.module_bay_types.all())
+        )
+        by_key = {
+            (record.manufacturer.slug if record.manufacturer else None, record.name): record for record in records
+        }
+        updated = 0
+        for entry in entries:
+            record = by_key.get((_scope(entry), entry["name"]))
+            if record is None or record.slug != entry["slug"]:
+                continue
+            changes = {
+                field: entry[field]
+                for field in TEXT_FIELDS
+                if field in entry and not values_equal(entry[field], getattr(record, field, None))
+            }
+            if not changes:
+                continue
+            try:
+                self._request(
+                    call_with_retry,
+                    f"the update of module bay type {entry['name']!r}",
+                    self._netbox.dcim.module_bay_types.update,
+                    [{"id": record.id, **changes}],
+                )
+            except ModuleBayTypeError as exc:
+                self._handle.log(str(exc))
+                continue
+            self._handle.verbose_log(
+                f"Module Bay Type Updated: {entry['name']} ({entry['manufacturer'] or 'no manufacturer'}) - "
+                f"{record.id} (changed: {sorted(changes)})"
+            )
+            updated += 1
+        return updated
 
     def _refuse_generic_twin(self, entry):
         """Refuse *entry* when NetBox still holds it under the Generic manufacturer.

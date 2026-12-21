@@ -529,6 +529,7 @@ def _log_run_summary(handle, summary):
         handle.log(f"{module_partial} modules partially updated")
     handle.log(f"{counter['rack_type_added']} rack types created")
     handle.log(f"{counter['rack_type_updated']} rack types updated")
+    handle.log(f"{counter['module_bay_type_updated']} module bay types updated")
     rack_failed = summary.outcome_count(EntityKind.RACK_TYPE, Outcome.FAILED)
     if rack_failed:
         handle.log(f"{rack_failed} rack types failed")
@@ -783,6 +784,8 @@ class ImportRun:
                 self._start_progress(selection.vendors)
                 for vendor in selection.vendors:
                     self.apply(self.plan_vendor(selection, vendor))
+                if self.config.update:
+                    self.netbox.update_module_bay_types([vendor["slug"] for vendor in selection.vendors])
             finally:
                 self._clear_progress()
 

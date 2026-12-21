@@ -652,3 +652,38 @@ class TestCatalogWiring:
         assert device_types.module_bay_type_catalog is catalog
         assert not hasattr(device_types, "module_bay_types")
         assert catalog.identities_for("juniper", ["MX304-RE"]) == frozenset({("juniper", "mx304-re")})
+
+
+class TestTextFieldUpdate:
+    """--update writes the catalog's description to the bay types NetBox already has, and counts them."""
+
+    def test_a_changed_description_is_patched_and_counted(self, netbox, server):
+        nb, _ = netbox
+        server.collection("module_bay_types").append(
+            {"id": 40, "name": "MX304-RE", "slug": "mx304-re", "manufacturer": {**JUNIPER}, "description": "Old"}
+        )
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert server.sent("PATCH", "module_bay_types") == [
+            {"id": 40, "description": "Juniper MX304 routing-engine slot"}
+        ]
+        assert nb.counter["module_bay_type_updated"] == 1
+
+    def test_a_failed_lookup_is_logged_and_the_run_goes_on(self, netbox, server):
+        nb, console = netbox
+        server.errors["module_bay_types"] = 500
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert any("the lookup of module bay types" in line for line in console.lines)
+        assert nb.counter["module_bay_type_updated"] == 0
+
+    def test_an_older_server_is_never_asked(self, netbox, server):
+        """The endpoint does not exist before NetBox 4.7."""
+        nb, _ = netbox
+        nb.module_bay_types = False
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert not server.sent("GET", "module_bay_types")
