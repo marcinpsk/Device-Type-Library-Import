@@ -295,7 +295,7 @@ class ModuleBayTypeCatalog:
             changes = {
                 field: entry[field]
                 for field in TEXT_FIELDS
-                if field in entry and not values_equal(entry[field], getattr(record, field, None))
+                if entry.get(field) is not None and not values_equal(entry[field], getattr(record, field, None))
             }
             if not changes:
                 continue

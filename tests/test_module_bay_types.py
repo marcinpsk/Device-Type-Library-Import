@@ -649,6 +649,27 @@ class TestTextFields:
         assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("PATCH", "module_bay_types")
 
+    def test_a_field_with_no_value_is_not_cleared(self, tmp_path, catalog):
+        """A bare ``comments:`` key parses to null; NetBox refuses null for a text field."""
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        path = tmp_path / "module-bay-types" / "Juniper" / "xn-fan.yaml"
+        path.write_text(path.read_text(encoding="utf-8") + "comments:\n", encoding="utf-8")
+        cat, server = catalog(
+            root=tmp_path,
+            module_bay_types=[
+                {
+                    "id": 9,
+                    "name": "XN-FAN",
+                    "slug": "xn-fan",
+                    "manufacturer": {"id": 1, "slug": "juniper"},
+                    "description": "Old",
+                    "comments": "Set in NetBox",
+                }
+            ],
+        )
+        assert cat.update_existing({"juniper"}) == (1, [])
+        assert server.sent("PATCH", "module_bay_types") == [{"id": 9, "description": "Fan slot"}]
+
     def test_only_selected_vendors_and_unscoped_bay_types_are_updated(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "New Juniper text")
         write_module_bay_type(tmp_path, "Cisco", "c-fan", "C-FAN", "New Cisco text")
