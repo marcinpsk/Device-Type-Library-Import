@@ -726,6 +726,12 @@ class TestTextFields:
         assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("GET", "module_bay_types")
 
+    def test_no_entry_in_scope_asks_netbox_nothing(self, tmp_path, catalog):
+        write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
+        cat, server = catalog(root=tmp_path)
+        assert cat.update_existing({"cisco"}) == (0, [])
+        assert not server.sent("GET", "module_bay_types")
+
     def test_a_rejected_update_is_logged_and_the_rest_go_on(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
         write_module_bay_type(tmp_path, "Juniper", "xn-pwr", "XN-PWR", "Power slot")

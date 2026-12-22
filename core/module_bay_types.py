@@ -280,6 +280,8 @@ class ModuleBayTypeCatalog:
             for (scope, _name), entry in self._load_catalog().items()
             if scope is None or scope in manufacturer_slugs
         ]
+        if not entries:
+            return 0, []
         records = self._request(
             call_with_retry, "the lookup of module bay types", lambda: list(self._netbox.dcim.module_bay_types.all())
         )

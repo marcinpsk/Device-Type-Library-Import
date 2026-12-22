@@ -684,6 +684,21 @@ class TestTextFieldUpdate:
         assert nb.counter["module_bay_type_updated"] == 0
         assert [record.identity for record in nb.outcomes.failures()] == ["module bay type update"]
 
+    def test_an_unreadable_catalog_is_recorded_and_the_summary_still_prints(self, netbox, server, catalog_root):
+        """The pass runs after every vendor, so its failure must not hide the work already done."""
+        nb, _ = netbox
+        (catalog_root / "module-bay-types" / "Juniper" / "broken.yaml").write_text("name: [", encoding="utf-8")
+
+        nb.update_module_bay_types(["juniper"])
+
+        handle, console = recording_handle()
+        summary = RunSummary.capture(nb, SimpleNamespace(duplicate_definitions=[]), datetime.now(UTC))
+        _log_run_summary(handle, summary)
+        text = "\n".join(console.lines)
+        assert "1 module bay types failed to update" in text
+        assert "broken.yaml" in text
+        assert not server.sent("PATCH", "module_bay_types")
+
     def test_a_rejected_update_reaches_the_run_summary(self, netbox, server):
         nb, _ = netbox
         server.collection("module_bay_types").append(

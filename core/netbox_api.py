@@ -652,11 +652,11 @@ class NetBox:
         """Write the catalog's description and comments to the bay types NetBox already has (--update)."""
         if not self.module_bay_types:
             return
-        from core.module_bay_types import ModuleBayTypeError
+        from core.module_bay_types import ModuleBayCatalogError, ModuleBayTypeError
 
         try:
             updated, failed = self.device_types.module_bay_type_catalog.update_existing(set(vendor_slugs))
-        except ModuleBayTypeError as exc:
+        except (ModuleBayCatalogError, ModuleBayTypeError) as exc:
             self.handle.log(str(exc))
             self._record_failure(EntityKind.MODULE_BAY_TYPE, "module bay type update", str(exc), None)
             return
