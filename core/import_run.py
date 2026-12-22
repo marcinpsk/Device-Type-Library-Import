@@ -530,6 +530,9 @@ def _log_run_summary(handle, summary):
     handle.log(f"{counter['rack_type_added']} rack types created")
     handle.log(f"{counter['rack_type_updated']} rack types updated")
     handle.log(f"{counter['module_bay_type_updated']} module bay types updated")
+    bay_type_failed = summary.outcome_count(EntityKind.MODULE_BAY_TYPE, Outcome.FAILED)
+    if bay_type_failed:
+        handle.log(f"{bay_type_failed} module bay types failed to update")
     rack_failed = summary.outcome_count(EntityKind.RACK_TYPE, Outcome.FAILED)
     if rack_failed:
         handle.log(f"{rack_failed} rack types failed")

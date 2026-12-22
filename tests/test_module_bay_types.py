@@ -608,7 +608,7 @@ class TestTextFields:
                 }
             ],
         )
-        assert cat.update_existing({"juniper"}) == 1
+        assert cat.update_existing({"juniper"}) == (1, [])
         assert server.sent("PATCH", "module_bay_types") == [
             {"id": 9, "description": "Fan slot", "comments": "Fits the 7520"}
         ]
@@ -628,7 +628,7 @@ class TestTextFields:
                 }
             ],
         )
-        assert cat.update_existing({"juniper"}) == 0
+        assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("PATCH", "module_bay_types")
 
     def test_a_field_the_catalog_omits_is_not_cleared(self, tmp_path, catalog):
@@ -646,7 +646,7 @@ class TestTextFields:
                 }
             ],
         )
-        assert cat.update_existing({"juniper"}) == 0
+        assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("PATCH", "module_bay_types")
 
     def test_only_selected_vendors_and_unscoped_bay_types_are_updated(self, tmp_path, catalog):
@@ -673,7 +673,7 @@ class TestTextFields:
                 {"id": 3, "name": "SFP", "slug": "sfp", "manufacturer": None, "description": "Old"},
             ],
         )
-        assert cat.update_existing({"juniper"}) == 2
+        assert cat.update_existing({"juniper"}) == (2, [])
         patched = [entry["id"] for entry in server.sent("PATCH", "module_bay_types")]
         assert sorted(patched) == [1, 3]
 
@@ -691,18 +691,18 @@ class TestTextFields:
                 }
             ],
         )
-        assert cat.update_existing({"juniper"}) == 0
+        assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("PATCH", "module_bay_types")
 
     def test_a_bay_type_missing_from_netbox_is_not_created(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")
         cat, server = catalog(root=tmp_path)
-        assert cat.update_existing({"juniper"}) == 0
+        assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("POST", "module_bay_types")
 
     def test_a_library_without_a_catalog_has_nothing_to_update(self, tmp_path, catalog):
         cat, server = catalog(root=tmp_path)
-        assert cat.update_existing({"juniper"}) == 0
+        assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("GET", "module_bay_types")
 
     def test_a_rejected_update_is_logged_and_the_rest_go_on(self, tmp_path, catalog):
@@ -730,6 +730,9 @@ class TestTextFields:
             ],
         )
         server.errors[("PATCH", "module_bay_types")] = 400
-        assert cat.update_existing({"juniper"}) == 0
+        updated, failed = cat.update_existing({"juniper"})
+        assert updated == 0
+        assert [identity for identity, _ in failed] == ["Juniper/XN-FAN", "Juniper/XN-PWR"]
+        assert all("rejected" in reason for _, reason in failed)
         assert sorted(entry["id"] for entry in server.sent("PATCH", "module_bay_types")) == [8, 9]
         assert sum("rejected" in line for line in handle.lines) == 2

@@ -265,14 +265,16 @@ class ModuleBayTypeCatalog:
         return created.id
 
     def update_existing(self, manufacturer_slugs):
-        """Write the catalog's text fields to the NetBox bay types that already exist, and return how many changed.
+        """Write the catalog's text fields to the NetBox bay types that already exist.
+
+        Returns how many changed and an ``(identity, reason)`` pair for each update NetBox rejected.
 
         Covers the entries of *manufacturer_slugs* and every entry with no manufacturer.  A bay
         type absent from NetBox stays absent: resolution creates it when a definition needs it.
         A record with another slug is left alone too, because resolution reports that conflict.
         """
         if not os.path.isdir(self._catalog_dir):
-            return 0
+            return 0, []
         entries = [
             entry
             for (scope, _name), entry in self._load_catalog().items()
@@ -285,6 +287,7 @@ class ModuleBayTypeCatalog:
             (record.manufacturer.slug if record.manufacturer else None, record.name): record for record in records
         }
         updated = 0
+        failed = []
         for entry in entries:
             record = by_key.get((_scope(entry), entry["name"]))
             if record is None or record.slug != entry["slug"]:
@@ -305,13 +308,14 @@ class ModuleBayTypeCatalog:
                 )
             except ModuleBayTypeError as exc:
                 self._handle.log(str(exc))
+                failed.append((f"{entry['manufacturer'] or 'no manufacturer'}/{entry['name']}", str(exc)))
                 continue
             self._handle.verbose_log(
                 f"Module Bay Type Updated: {entry['name']} ({entry['manufacturer'] or 'no manufacturer'}) - "
                 f"{record.id} (changed: {sorted(changes)})"
             )
             updated += 1
-        return updated
+        return updated, failed
 
     def _refuse_generic_twin(self, entry):
         """Refuse *entry* when NetBox still holds it under the Generic manufacturer.

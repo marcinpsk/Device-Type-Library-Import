@@ -10,6 +10,9 @@ real GraphQL client, so the payloads asserted on here are the ones that would go
 wire.  Only the version handshake is stood in for, to fix the server release under test.
 """
 
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pynetbox
 import pytest
 from helpers import FakeNetBox, recording_handle, write_module_bay_type
@@ -17,6 +20,7 @@ from helpers import FakeNetBox, recording_handle, write_module_bay_type
 from core.change_detector import ChangeDetector, ChangeType, ComponentChange, PropertyChange
 from core.component_registry import BY_YAML_KEY
 from core.graphql_client import NetBoxGraphQLClient, _to_dotdict
+from core.import_run import RunSummary, _log_run_summary
 from core.module_bay_types import ModuleBayTypeCatalog
 from core.netbox_api import DeviceTypes, NetBox
 from core.outcomes import EntityKind, Outcome
@@ -678,6 +682,23 @@ class TestTextFieldUpdate:
 
         assert any("the lookup of module bay types" in line for line in console.lines)
         assert nb.counter["module_bay_type_updated"] == 0
+        assert [record.identity for record in nb.outcomes.failures()] == ["module bay type update"]
+
+    def test_a_rejected_update_reaches_the_run_summary(self, netbox, server):
+        nb, _ = netbox
+        server.collection("module_bay_types").append(
+            {"id": 40, "name": "MX304-RE", "slug": "mx304-re", "manufacturer": {**JUNIPER}, "description": "Old"}
+        )
+        server.errors[("PATCH", "module_bay_types")] = 400
+
+        nb.update_module_bay_types(["juniper"])
+
+        handle, console = recording_handle()
+        summary = RunSummary.capture(nb, SimpleNamespace(duplicate_definitions=[]), datetime.now(UTC))
+        _log_run_summary(handle, summary)
+        text = "\n".join(console.lines)
+        assert "1 module bay types failed to update" in text
+        assert "[module_bay_type] Juniper/MX304-RE" in text
 
     def test_an_older_server_is_never_asked(self, netbox, server):
         """The endpoint does not exist before NetBox 4.7."""

@@ -655,10 +655,13 @@ class NetBox:
         from core.module_bay_types import ModuleBayTypeError
 
         try:
-            updated = self.device_types.module_bay_type_catalog.update_existing(set(vendor_slugs))
+            updated, failed = self.device_types.module_bay_type_catalog.update_existing(set(vendor_slugs))
         except ModuleBayTypeError as exc:
             self.handle.log(str(exc))
+            self._record_failure(EntityKind.MODULE_BAY_TYPE, "module bay type update", str(exc), None)
             return
+        for identity, reason in failed:
+            self._record_failure(EntityKind.MODULE_BAY_TYPE, identity, reason, None)
         self.counter.update({"module_bay_type_updated": updated})
 
     def get_manufacturers(self):
