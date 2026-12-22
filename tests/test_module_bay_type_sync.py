@@ -684,7 +684,11 @@ class TestTextFieldUpdate:
         assert nb.counter["module_bay_type_updated"] == 0
         assert [record.identity for record in nb.outcomes.failures()] == ["module bay type update"]
 
-    @pytest.mark.parametrize("content", [b"name: [", b"name: \xff\n"], ids=["yaml", "utf-8"])
+    @pytest.mark.parametrize(
+        "content",
+        [b"name: [", b"name: \xff\n", b"name: X\nslug: x\ncomments: 2026-12-22\n"],
+        ids=["yaml", "utf-8", "date"],
+    )
     def test_an_unreadable_catalog_is_recorded_and_the_summary_still_prints(
         self, netbox, server, catalog_root, content
     ):

@@ -441,6 +441,19 @@ class TestCatalogReading:
         with pytest.raises(ModuleBayCatalogError, match=r"sfp\.yaml"):
             cat.identities_for("generic", ["SFP"])
 
+    @pytest.mark.parametrize("value", ["2026-12-22", "7", "[a]"], ids=["date", "number", "list"])
+    @pytest.mark.parametrize("field", ["description", "comments"])
+    def test_a_text_field_that_is_not_text_is_refused_at_load(self, tmp_path, catalog, field, value):
+        """A date cannot be sent as JSON, so it used to end the run with a TypeError."""
+        directory = tmp_path / "module-bay-types" / "Generic"
+        directory.mkdir(parents=True)
+        (directory / "sfp.yaml").write_text(f"name: SFP\nslug: sfp\n{field}: {value}\n", encoding="utf-8")
+        cat, server = catalog(root=tmp_path)
+
+        with pytest.raises(ModuleBayCatalogError, match=rf"sfp\.yaml.*{field}"):
+            cat.ids_for("generic", ["SFP"])
+        assert not server.sent("POST", "module_bay_types")
+
     def test_a_broken_catalog_is_read_once_not_on_every_lookup(self, tmp_path, catalog, monkeypatch):
         """The load caches only on success, so a bad catalog re-read the directory every time."""
         import core.module_bay_types as module
@@ -736,6 +749,27 @@ class TestTextFields:
         cat, server = catalog(root=tmp_path)
         assert cat.update_existing({"juniper"}) == (0, [])
         assert not server.sent("GET", "module_bay_types")
+
+    @pytest.mark.parametrize("kind", ["file", "broken-link"])
+    def test_a_catalog_path_that_is_not_a_directory_is_refused(self, tmp_path, catalog, kind):
+        """Only an absent path means the library has no catalog."""
+        path = tmp_path / "module-bay-types"
+        if kind == "file":
+            path.write_text("not a directory\n", encoding="utf-8")
+        else:
+            path.symlink_to(tmp_path / "missing")
+        cat, _ = catalog(root=tmp_path)
+
+        with pytest.raises(ModuleBayCatalogError, match="module-bay-types"):
+            cat.update_existing({"juniper"})
+
+    def test_a_catalog_path_that_cannot_be_checked_is_refused(self, tmp_path, catalog):
+        """A checkout path below a regular file is an error, not a library without a catalog."""
+        (tmp_path / "checkout").write_text("not a directory\n", encoding="utf-8")
+        cat, _ = catalog(root=tmp_path / "checkout")
+
+        with pytest.raises(ModuleBayCatalogError, match="module-bay-types"):
+            cat.update_existing({"juniper"})
 
     def test_no_entry_in_scope_asks_netbox_nothing(self, tmp_path, catalog):
         write_module_bay_type(tmp_path, "Juniper", "xn-fan", "XN-FAN", "Fan slot")

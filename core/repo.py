@@ -479,9 +479,9 @@ def parse_single_file(file):
         attribute_data = data.get("attribute_data")
         if attribute_data is not None and not isinstance(attribute_data, dict):
             return f"Error: attribute_data must be a mapping, not {attribute_data!r}"
-        for field in ("profile", "attribute_data"):
-            if not _is_strict_json(data.get(field)):
-                return f"Error: {field} must hold JSON values only (string keys, finite numbers): {data[field]!r}"
+        for field, value in data.items():
+            if not _is_strict_json({field: value}):
+                return f"Error: {field} must hold JSON values only (string keys, finite numbers): {value!r}"
         data["src"] = file
         err = normalize_port_mappings(data)
         if err:

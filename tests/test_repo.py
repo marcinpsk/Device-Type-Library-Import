@@ -1312,6 +1312,28 @@ def test_parse_device_type_returns_error_when_normalize_fails(tmp_path):
     assert result == "Error: invalid mapping"
 
 
+@pytest.mark.parametrize(
+    ("extra", "field"),
+    [
+        ("comments: 2026-12-22\n", "comments"),
+        ("weight: .nan\n", "weight"),
+        ("interfaces:\n  - name: eth0\n    label: 2026-12-22\n", "interfaces"),
+        ("2026-12-22: text\n", "2026-12-22"),
+    ],
+    ids=["date", "nan", "component", "key"],
+)
+def test_parse_single_file_refuses_a_value_json_cannot_hold(tmp_path, extra, field):
+    """NetBox receives the definition as JSON, so such a value used to end the run with a TypeError."""
+    from core.repo import parse_single_file
+
+    yaml_file = tmp_path / "test.yaml"
+    yaml_file.write_text("manufacturer: Test\nmodel: M1\n" + extra)
+
+    result = parse_single_file(str(yaml_file))
+    assert isinstance(result, str)
+    assert result.startswith(f"Error: {field} must hold JSON values only")
+
+
 def test_parse_single_file_converts_profile_to_dict(tmp_path):
     """Profile string should be converted to a name-based dict for pynetbox."""
     from core.repo import parse_single_file

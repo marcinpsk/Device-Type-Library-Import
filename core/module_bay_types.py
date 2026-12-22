@@ -180,6 +180,7 @@ class ModuleBayTypeCatalog:
             # An absent manufacturer means none; a present one must be a name.
             required = ("name", "slug", "manufacturer") if "manufacturer" in data else ("name", "slug")
             invalid = [field for field in required if not isinstance(data.get(field), str) or not data[field].strip()]
+            invalid += [field for field in TEXT_FIELDS if not isinstance(data.get(field), str | None)]
             if invalid:
                 raise ModuleBayCatalogError(
                     f"Module bay type in {path!r} is missing or malformed: {', '.join(invalid)}"
@@ -273,8 +274,14 @@ class ModuleBayTypeCatalog:
         type absent from NetBox stays absent: resolution creates it when a definition needs it.
         A record with another slug is left alone too, because resolution reports that conflict.
         """
-        if not os.path.isdir(self._catalog_dir):
+        try:
+            os.lstat(self._catalog_dir)
+        except FileNotFoundError:
             return 0, []
+        except OSError as exc:
+            raise ModuleBayCatalogError(
+                f"Module bay type catalog directory {self._catalog_dir!r} could not be read: {exc}"
+            ) from exc
         entries = [
             entry
             for (scope, _name), entry in self._load_catalog().items()
