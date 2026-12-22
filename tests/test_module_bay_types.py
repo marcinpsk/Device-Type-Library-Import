@@ -430,6 +430,17 @@ class TestCatalogReading:
             cat.identities_for("generic", ["SFP"])
         assert "sfp.yaml" in str(exc.value)
 
+    @pytest.mark.parametrize("content", [b"name: \xff\n", b"name: 2026-13-45\n"], ids=["utf-8", "date"])
+    def test_a_file_that_cannot_be_decoded_is_refused_as_a_catalog_error(self, tmp_path, catalog, content):
+        """Neither failure is a YAMLError, so both used to escape every catalog handler."""
+        directory = tmp_path / "module-bay-types" / "Generic"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "sfp.yaml").write_bytes(content)
+        cat, _ = catalog(root=tmp_path)
+
+        with pytest.raises(ModuleBayCatalogError, match=r"sfp\.yaml"):
+            cat.identities_for("generic", ["SFP"])
+
     def test_a_broken_catalog_is_read_once_not_on_every_lookup(self, tmp_path, catalog, monkeypatch):
         """The load caches only on success, so a bad catalog re-read the directory every time."""
         import core.module_bay_types as module

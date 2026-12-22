@@ -17,7 +17,7 @@ import pynetbox
 import requests
 import yaml
 
-from core.errors import FatalError
+from core.errors import YAML_READ_ERRORS, FatalError
 from core.normalization import slugify, values_equal
 from core.retry import call_with_retry, create_with_retry
 
@@ -170,7 +170,7 @@ class ModuleBayTypeCatalog:
             try:
                 with open(path, encoding="utf-8") as handle:
                     data = yaml.safe_load(handle)
-            except (OSError, yaml.YAMLError) as exc:
+            except YAML_READ_ERRORS as exc:
                 raise ModuleBayCatalogError(f"Module bay type catalog file {path!r} could not be read: {exc}") from exc
             if data is None:
                 continue  # an empty or comment-only document is not an entry

@@ -684,10 +684,13 @@ class TestTextFieldUpdate:
         assert nb.counter["module_bay_type_updated"] == 0
         assert [record.identity for record in nb.outcomes.failures()] == ["module bay type update"]
 
-    def test_an_unreadable_catalog_is_recorded_and_the_summary_still_prints(self, netbox, server, catalog_root):
+    @pytest.mark.parametrize("content", [b"name: [", b"name: \xff\n"], ids=["yaml", "utf-8"])
+    def test_an_unreadable_catalog_is_recorded_and_the_summary_still_prints(
+        self, netbox, server, catalog_root, content
+    ):
         """The pass runs after every vendor, so its failure must not hide the work already done."""
         nb, _ = netbox
-        (catalog_root / "module-bay-types" / "Juniper" / "broken.yaml").write_text("name: [", encoding="utf-8")
+        (catalog_root / "module-bay-types" / "Juniper" / "broken.yaml").write_bytes(content)
 
         nb.update_module_bay_types(["juniper"])
 

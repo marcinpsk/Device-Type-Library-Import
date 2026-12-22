@@ -2,6 +2,11 @@
 
 import traceback
 
+import yaml
+
+# ValueError covers invalid UTF-8 and a scalar PyYAML cannot build, such as an impossible date.
+YAML_READ_ERRORS = (OSError, ValueError, yaml.YAMLError)
+
 
 class FatalError(Exception):
     """An error that stops the current import run."""

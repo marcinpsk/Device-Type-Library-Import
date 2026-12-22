@@ -487,8 +487,6 @@ def parse_single_file(file):
         if err:
             return err
         return data
-    except yaml.YAMLError as excep:
-        return f"Error: {excep}"
     except Exception as e:  # an unreadable index or definition is skipped, not fatal  # noqa: BLE001
         return f"Error: {e}"
 
