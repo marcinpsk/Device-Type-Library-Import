@@ -49,6 +49,8 @@ def test_every_published_architecture_is_scanned():
 
     assert {scan["image-ref"] for scan in scans} == {f"nb-dt-import:{p.removeprefix('linux/')}" for p in platforms}
     assert all(scan["exit-code"] == "1" for scan in scans)
+    load = _run(build, "Load the images for testing")
+    assert '--override-arch "$arch"' in load, "without it both tags hold the image of the runner"
     assert jobs["publish-images"]["needs"] == "build-images"
 
 
@@ -60,6 +62,9 @@ def test_the_scanned_image_is_the_published_image():
     assert _step(build, "docker/build-push-action")["outputs"].endswith("/image.tar")
     assert "oci-archive:$RUNNER_TEMP/image.tar" in _run(build, "Load the images for testing")
     assert _step(build, "actions/upload-artifact")["path"].endswith("/image.tar")
+    assert build["outputs"]["artifact-id"] == "${{ steps.artifact.outputs.artifact-id }}"
+    download = _step(publish, "actions/download-artifact")
+    assert download["artifact-ids"] == "${{ needs.build-images.outputs.artifact-id }}"
     assert not any("build-push-action" in step.get("uses", "") for step in publish["steps"])
     assert "skopeo copy --all --preserve-digests" in _run(publish, "Push the scanned images")
 
