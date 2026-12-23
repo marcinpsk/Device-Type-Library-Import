@@ -2,6 +2,29 @@
 
 <!-- version list -->
 
+## v1.12.0 (2026-12-23)
+
+### Chores
+
+- **uv**: Use --system-certs instead of --native-tls (#181, [`2377233`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/23772332108c7a6a53d979ed217f027bd6173b95))
+- **deps**: Bump the python-deps group with 2 updates (#182, [`07e7223`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/07e72236218c63a372770e231516f0e1b863e7ec))
+
+
+### Features
+
+- **module-bay-types**: Import comments and update text fields with --update (#180) (#183, [`be073c3`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/be073c3b4b7b6405241fd73b2adc9d5cb999cef4))
+
+
+### Testing
+
+- **cli**: Run the cli with the test interpreter, not uv run (#179, [`bb5902d`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/bb5902d72d52ad5f3a9e711822e753836a31a2c3))
+
+
+
+### Contributors
+
+@dependabot[bot], @marcinpsk
+
 ## v1.11.0 (2026-12-18)
 
 ### Bug Fixes
