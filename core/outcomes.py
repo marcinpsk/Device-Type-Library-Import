@@ -24,6 +24,7 @@ class EntityKind(str, Enum):
     DEVICE_TYPE = "device_type"
     MODULE_TYPE = "module_type"
     RACK_TYPE = "rack_type"
+    MODULE_BAY_TYPE = "module_bay_type"
     COMPONENT = "component"
     IMAGE = "image"
     MANUFACTURER = "manufacturer"

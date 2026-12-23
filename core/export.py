@@ -17,6 +17,7 @@ import requests
 import yaml
 
 from core.component_registry import COMPONENT_TYPES, MODULE_TYPE_RELATIONS
+from core.errors import YAML_READ_ERRORS
 from core.export_manifest import (
     is_entry_fresh,
     load_manifest,
@@ -604,7 +605,7 @@ class Exporter:
             for yaml_file in yaml_files:
                 try:
                     data = yaml.safe_load(yaml_file.read_text(encoding="utf-8"))
-                except (yaml.YAMLError, OSError) as exc:
+                except YAML_READ_ERRORS as exc:
                     self.handle.verbose_log(f"[yellow]Skipping malformed YAML {yaml_file}: {exc}[/yellow]")
                     continue
                 if isinstance(data, dict) and "slug" in data:
@@ -628,7 +629,7 @@ class Exporter:
             for yaml_file in yaml_files:
                 try:
                     data = yaml.safe_load(yaml_file.read_text(encoding="utf-8"))
-                except (yaml.YAMLError, OSError) as exc:
+                except YAML_READ_ERRORS as exc:
                     self.handle.verbose_log(f"[yellow]Skipping malformed YAML {yaml_file}: {exc}[/yellow]")
                     continue
                 if isinstance(data, dict) and "model" in data and "manufacturer" in data:
@@ -654,7 +655,7 @@ class Exporter:
             for yaml_file in yaml_files:
                 try:
                     data = yaml.safe_load(yaml_file.read_text(encoding="utf-8"))
-                except (yaml.YAMLError, OSError) as exc:
+                except YAML_READ_ERRORS as exc:
                     self.handle.verbose_log(f"[yellow]Skipping malformed YAML {yaml_file}: {exc}[/yellow]")
                     continue
                 if isinstance(data, dict) and "model" in data and "manufacturer" in data:

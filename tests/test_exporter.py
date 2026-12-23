@@ -1684,6 +1684,21 @@ class TestExporterAdditionalCoverage:
         verbose_calls = " ".join(str(c) for c in exporter.handle.verbose_log.call_args_list)
         assert "Skipping malformed YAML" in verbose_calls or "malformed" in verbose_calls.lower()
 
+    @pytest.mark.parametrize("content", [b"comments: \xff\n", b"comments: 2026-13-45\n"], ids=["utf-8", "date"])
+    @pytest.mark.parametrize("kind", ["device", "module", "rack"])
+    def test_a_file_that_cannot_be_decoded_is_skipped_and_the_rest_load(self, tmp_path, kind, content):
+        """Neither failure is a YAMLError, so one bad file used to end the export."""
+        exporter = self._make_exporter(tmp_path)
+        vdir = tmp_path / "repo" / f"{kind}-types" / "Nokia"
+        vdir.mkdir(parents=True)
+        (vdir / "bad.yaml").write_bytes(content)
+        (vdir / "good.yaml").write_text("manufacturer: Nokia\nmodel: M1\nslug: m1\n", encoding="utf-8")
+
+        loaded = getattr(exporter, f"_load_repo_{kind}_types")()
+
+        assert [entry["model"] for entry in loaded.values()] == ["M1"]
+        assert "bad.yaml" in str(exporter.handle.verbose_log.call_args_list)
+
 
 class TestSanitizeAttachmentFilename:
     """Tests for _sanitize_attachment_filename."""
