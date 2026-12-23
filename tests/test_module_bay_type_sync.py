@@ -10,6 +10,9 @@ real GraphQL client, so the payloads asserted on here are the ones that would go
 wire.  Only the version handshake is stood in for, to fix the server release under test.
 """
 
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pynetbox
 import pytest
 from helpers import FakeNetBox, recording_handle, write_module_bay_type
@@ -17,6 +20,7 @@ from helpers import FakeNetBox, recording_handle, write_module_bay_type
 from core.change_detector import ChangeDetector, ChangeType, ComponentChange, PropertyChange
 from core.component_registry import BY_YAML_KEY
 from core.graphql_client import NetBoxGraphQLClient, _to_dotdict
+from core.import_run import RunSummary, _log_run_summary
 from core.module_bay_types import ModuleBayTypeCatalog
 from core.netbox_api import DeviceTypes, NetBox
 from core.outcomes import EntityKind, Outcome
@@ -652,3 +656,77 @@ class TestCatalogWiring:
         assert device_types.module_bay_type_catalog is catalog
         assert not hasattr(device_types, "module_bay_types")
         assert catalog.identities_for("juniper", ["MX304-RE"]) == frozenset({("juniper", "mx304-re")})
+
+
+class TestTextFieldUpdate:
+    """--update writes the catalog's description to the bay types NetBox already has, and counts them."""
+
+    def test_a_changed_description_is_patched_and_counted(self, netbox, server):
+        nb, _ = netbox
+        server.collection("module_bay_types").append(
+            {"id": 40, "name": "MX304-RE", "slug": "mx304-re", "manufacturer": {**JUNIPER}, "description": "Old"}
+        )
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert server.sent("PATCH", "module_bay_types") == [
+            {"id": 40, "description": "Juniper MX304 routing-engine slot"}
+        ]
+        assert nb.counter["module_bay_type_updated"] == 1
+
+    def test_a_failed_lookup_is_logged_and_the_run_goes_on(self, netbox, server):
+        nb, console = netbox
+        server.errors["module_bay_types"] = 500
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert any("the lookup of module bay types" in line for line in console.lines)
+        assert nb.counter["module_bay_type_updated"] == 0
+        assert [record.identity for record in nb.outcomes.failures()] == ["module bay type update"]
+
+    @pytest.mark.parametrize(
+        "content",
+        [b"name: [", b"name: \xff\n", b"name: X\nslug: x\ncomments: 2026-12-22\n"],
+        ids=["yaml", "utf-8", "date"],
+    )
+    def test_an_unreadable_catalog_is_recorded_and_the_summary_still_prints(
+        self, netbox, server, catalog_root, content
+    ):
+        """The pass runs after every vendor, so its failure must not hide the work already done."""
+        nb, _ = netbox
+        (catalog_root / "module-bay-types" / "Juniper" / "broken.yaml").write_bytes(content)
+
+        nb.update_module_bay_types(["juniper"])
+
+        handle, console = recording_handle()
+        summary = RunSummary.capture(nb, SimpleNamespace(duplicate_definitions=[]), datetime.now(UTC))
+        _log_run_summary(handle, summary)
+        text = "\n".join(console.lines)
+        assert "1 module bay types failed to update" in text
+        assert "broken.yaml" in text
+        assert not server.sent("PATCH", "module_bay_types")
+
+    def test_a_rejected_update_reaches_the_run_summary(self, netbox, server):
+        nb, _ = netbox
+        server.collection("module_bay_types").append(
+            {"id": 40, "name": "MX304-RE", "slug": "mx304-re", "manufacturer": {**JUNIPER}, "description": "Old"}
+        )
+        server.errors[("PATCH", "module_bay_types")] = 400
+
+        nb.update_module_bay_types(["juniper"])
+
+        handle, console = recording_handle()
+        summary = RunSummary.capture(nb, SimpleNamespace(duplicate_definitions=[]), datetime.now(UTC))
+        _log_run_summary(handle, summary)
+        text = "\n".join(console.lines)
+        assert "1 module bay types failed to update" in text
+        assert "[module_bay_type] Juniper/MX304-RE" in text
+
+    def test_an_older_server_is_never_asked(self, netbox, server):
+        """The endpoint does not exist before NetBox 4.7."""
+        nb, _ = netbox
+        nb.module_bay_types = False
+
+        nb.update_module_bay_types(["juniper"])
+
+        assert not server.sent("GET", "module_bay_types")

@@ -1,7 +1,7 @@
 """Tests for the import pipeline interface."""
 
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from typing import ClassVar
 
@@ -81,6 +81,11 @@ class _NetBoxBoundary:
             device_types_failed=0,
         )
         self.import_started = False
+        self.module_bay_type_updates = []
+
+    def update_module_bay_types(self, vendor_slugs):
+        """Record each bay type update pass the run asks for."""
+        self.module_bay_type_updates.append(vendor_slugs)
 
     def load_vendor(self, _vendor_slug):
         """Fail when a planning-only test starts the import."""
@@ -785,3 +790,26 @@ class TestNaiveStartedAtIsNormalized:
         )
 
         assert run.started_at == given
+
+
+class _EmptyRepository(_RepositoryBoundary):
+    """Select its vendors but give them no types, so a run reaches its end without importing."""
+
+    @staticmethod
+    def parse_files(_files, slugs=None):
+        """Return no types."""
+        return []
+
+
+@pytest.mark.parametrize(("update", "expected"), [(True, [["vendor-one"]]), (False, [])])
+def test_execute_updates_module_bay_types_only_in_update_mode(make_config, tmp_path, update, expected):
+    """--update writes the bay type text fields for the selected vendors; other modes never touch them."""
+    netbox = _NetBoxBoundary()
+    # No progress display: the run then skips its progress tasks.
+    run = ImportRun(
+        make_config(update=update), _EmptyRepository(tmp_path), netbox, LogHandler(False), lambda _: nullcontext()
+    )
+
+    run.execute()
+
+    assert netbox.module_bay_type_updates == expected

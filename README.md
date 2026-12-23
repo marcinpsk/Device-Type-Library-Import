@@ -359,6 +359,11 @@ manufacturer, and `Generic/` for bay types with no manufacturer. It does not rea
 bay type only under the device's manufacturer or with no manufacturer, so this keeps both
 import paths in agreement.
 
+The importer creates a bay type when a definition first references it, with the `description`
+and `comments` from its file. With `--update`, it also updates `description` and `comments` on the
+bay types NetBox already has: those of the selected vendors and those with no manufacturer. It
+changes only a field the file sets, so a field the file leaves out keeps its NetBox value.
+
 If NetBox already holds such a bay type under the `Generic` manufacturer, the importer
 reports it and skips each component that references it. It does not create a second bay type,
 because device bays and modules would keep the old one. To continue, edit that bay type in NetBox

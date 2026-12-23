@@ -336,8 +336,11 @@ class FakeNetBox:
         return json.loads(raw or b"{}")
 
     def _refused(self, handler, name):
-        """Answer with the status (and raw body, when given) the test set for *name*; return True if it did."""
-        error = self.errors.get(name)
+        """Answer with the status (and raw body, when given) the test set for *name*; return True if it did.
+
+        A key of ``(verb, name)`` refuses only that verb, so a test can read a collection and fail its writes.
+        """
+        error = self.errors.get((handler.command, name), self.errors.get(name))
         if error is None:
             return False
         if isinstance(error, tuple):
@@ -467,7 +470,7 @@ class FakeNetBox:
         return Handler
 
 
-def write_module_bay_type(root, manufacturer, slug, name, description=None):
+def write_module_bay_type(root, manufacturer, slug, name, description=None, comments=None):
     """Write one module-bay-type catalog file where the devicetype-library puts it.
 
     A *manufacturer* of None writes an entry with no manufacturer in the Generic folder.
@@ -479,4 +482,6 @@ def write_module_bay_type(root, manufacturer, slug, name, description=None):
         body += f"manufacturer: {manufacturer}\n"
     if description:
         body += f"description: {description}\n"
+    if comments:
+        body += f"comments: {comments}\n"
     (directory / f"{slug}.yaml").write_text(body, encoding="utf-8")
