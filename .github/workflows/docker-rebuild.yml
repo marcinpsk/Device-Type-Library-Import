@@ -1,0 +1,45 @@
+---
+name: Weekly image rebuild
+
+# Security fixes of the base image reach the published tags without a new release.
+on:
+  schedule:
+    - cron: '17 4 * * 1'  # Every Monday at 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  find-release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Find the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          test -n "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  main:
+    # A manual run on another branch must not publish that branch.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/docker.yml
+
+  release:
+    needs: find-release
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/docker.yml
+    with:
+      tag: ${{ needs.find-release.outputs.tag }}
