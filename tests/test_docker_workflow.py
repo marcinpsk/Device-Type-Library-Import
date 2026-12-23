@@ -17,15 +17,17 @@ def _step(job, action):
     return next(step for step in job["steps"] if step.get("uses", "").startswith(f"{action}@"))["with"]
 
 
-def test_pull_request_image_build_has_no_package_write_permission():
-    """A pull request can build untrusted code, so its token must be read-only."""
-    jobs = _jobs()
-    job = jobs["build-images"]
+def _run(job, name):
+    """Return the shell script of the step called *name*."""
+    return next(step["run"] for step in job["steps"] if step["name"] == name)
 
-    assert job["if"] == "github.event_name == 'pull_request'"
+
+def test_image_build_has_no_package_write_permission():
+    """A pull request can build untrusted code, so the build token must be read-only."""
+    job = _jobs()["build-images"]
+
     assert job["permissions"] == {"contents": "read"}
-    build = next(step for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action@"))
-    assert build["with"]["push"] is False
+    assert "push" not in _step(job, "docker/build-push-action")
 
 
 def test_package_publish_job_runs_only_for_trusted_events():
@@ -36,20 +38,37 @@ def test_package_publish_job_runs_only_for_trusted_events():
     assert job["permissions"] == {"contents": "read", "packages": "write"}
     login = next(step for step in job["steps"] if step.get("uses", "").startswith("docker/login-action@"))
     assert "if" not in login
-    build = next(step for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action@"))
-    assert build["with"]["push"] is True
 
 
-def test_images_are_scanned_before_they_are_built_for_publishing():
-    """A fixable HIGH or CRITICAL vulnerability must stop the publish job."""
+def test_every_published_architecture_is_scanned():
+    """A fixable HIGH or CRITICAL vulnerability on any platform must stop the publish job."""
     jobs = _jobs()
-    build = _step(jobs["smoke-test"], "docker/build-push-action")
-    scan = _step(jobs["smoke-test"], "aquasecurity/trivy-action")
+    build = jobs["build-images"]
+    platforms = _step(build, "docker/build-push-action")["platforms"].split(",")
+    scans = [step["with"] for step in build["steps"] if step.get("uses", "").startswith("aquasecurity/trivy-action@")]
 
-    assert scan["image-ref"] == build["tags"]
-    assert scan["exit-code"] == "1"
-    assert "cache-from" not in build, "a cached layer hides packages that the published image has"
-    assert jobs["publish-images"]["needs"] == "smoke-test"
+    assert {scan["image-ref"] for scan in scans} == {f"nb-dt-import:{p.removeprefix('linux/')}" for p in platforms}
+    assert all(scan["exit-code"] == "1" for scan in scans)
+    assert jobs["publish-images"]["needs"] == "build-images"
+
+
+def test_the_scanned_image_is_the_published_image():
+    """A second build can install other packages, so publishing pushes the scanned file."""
+    jobs = _jobs()
+    build, publish = jobs["build-images"], jobs["publish-images"]
+
+    assert _step(build, "docker/build-push-action")["outputs"].endswith("/image.tar")
+    assert "oci-archive:$RUNNER_TEMP/image.tar" in _run(build, "Load the images for testing")
+    assert _step(build, "actions/upload-artifact")["path"].endswith("/image.tar")
+    assert not any("build-push-action" in step.get("uses", "") for step in publish["steps"])
+    assert "skopeo copy --all --preserve-digests" in _run(publish, "Push the scanned images")
+
+
+def test_only_pull_request_runs_are_cancelled():
+    """A newer run can fail its scan, so it must not cancel a run that is publishing."""
+    concurrency = yaml.safe_load((_WORKFLOWS / "docker.yml").read_text(encoding="utf-8"))["concurrency"]
+
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
 def test_weekly_rebuild_covers_main_and_the_latest_release():
@@ -62,6 +81,6 @@ def test_weekly_rebuild_covers_main_and_the_latest_release():
     assert "with" not in jobs["main"]
     assert jobs["release"]["with"] == {"tag": "${{ needs.find-release.outputs.tag }}"}
 
-    meta = _step(_jobs()["publish-images"], "docker/metadata-action")
+    meta = _step(_jobs()["build-images"], "docker/metadata-action")
     assert meta["flavor"] == "latest=false"
     assert "type=raw,value=latest,enable=${{ !inputs.tag && github.ref == 'refs/heads/main' }}" in meta["tags"]

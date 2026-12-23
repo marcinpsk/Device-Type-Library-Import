@@ -68,7 +68,7 @@ behavior of a job that already works.
 
 `latest`, `main` and the tags of the newest release are rebuilt every Monday, so they get the
 security fixes of the base image. Tags of older releases are not rebuilt. An image is not
-published while it has a HIGH or CRITICAL vulnerability that has a fix.
+published while its amd64 or arm64 build has a HIGH or CRITICAL vulnerability that has a fix.
 
 None of these tags is immutable: the weekly rebuild re-pushes the version tags of the newest
 release, and so does an edit of a release. Pin the digest when a run must never change:
