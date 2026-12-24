@@ -18,62 +18,47 @@ on:
   workflow_dispatch:
   release:
     types: [published, edited]
+  # docker-rebuild.yml calls this every week.
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to rebuild. Empty builds the ref that triggered the run.
+        type: string
+        default: ""
 
 concurrency:
-  group: docker-${{ github.ref }}
-  cancel-in-progress: true
+  group: docker-${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+  # A newer build can fail the scan, so it must not stop an older one that is publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  smoke-test:
-    runs-on: ubuntu-latest
-    steps:
-      -
-        name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      -
-        name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      -
-        name: Build amd64 image for testing
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          tags: nb-dt-import:smoke
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      -
-        name: Check the image runs
-        run: ./.github/scripts/docker-smoke-test.sh nb-dt-import:smoke
-
   build-images:
-    needs: smoke-test
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       -
         name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      -
-        name: Set lowercase repo name
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
-        run: echo "REPO_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
       -
         name: Docker meta
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
+          # git reads the ref from the checkout, which is the release tag and not the caller's ref.
+          context: ${{ inputs.tag && 'git' || 'workflow' }}
+          # Only main sets latest. The default also sets it for every release tag that is built.
+          flavor: latest=false
           images: |
-            ghcr.io/${{ github.repository_owner }}/${{ env.REPO_LOWER }}
+            ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable=${{ endsWith(github.ref, github.event.repository.default_branch) }}
+            type=raw,value=latest,enable=${{ !inputs.tag && github.ref == 'refs/heads/main' }}
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}}
@@ -90,13 +75,53 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: false
           platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
+          # The publish job pushes this file, so the scanned image is the published one.
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
           labels: ${{ steps.meta.outputs.labels }}
+      -
+        name: Load the images for testing
+        run: |
+          for arch in amd64 arm64; do
+            skopeo copy --override-arch "$arch" "oci-archive:$RUNNER_TEMP/image.tar" \
+              "docker-archive:$RUNNER_TEMP/$arch.tar:nb-dt-import:$arch"
+            docker load --input "$RUNNER_TEMP/$arch.tar"
+          done
+      -
+        name: Check the image runs
+        run: ./.github/scripts/docker-smoke-test.sh nb-dt-import:amd64
+      -
+        name: Fail on amd64 vulnerabilities that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: nb-dt-import:amd64
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      -
+        name: Fail on arm64 vulnerabilities that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: nb-dt-import:arm64
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      -
+        name: Hand the images to the publish job
+        id: artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # The weekly rebuild calls this workflow twice in one run, so the name must differ.
+          name: image-${{ inputs.tag || github.sha }}
+          path: ${{ runner.temp }}/image.tar
+          compression-level: 0
+          retention-days: 1
 
   publish-images:
-    needs: smoke-test
+    needs: build-images
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -104,34 +129,12 @@ jobs:
       packages: write
     steps:
       -
-        name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Get the scanned images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      -
-        name: Set lowercase repo name
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
-        run: echo "REPO_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
-      -
-        name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: |
-            ghcr.io/${{ github.repository_owner }}/${{ env.REPO_LOWER }}
-          tags: |
-            type=raw,value=latest,enable=${{ endsWith(github.ref, github.event.repository.default_branch) }}
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}
-            type=semver,pattern={{major}}.{{minor}}
-      -
-        name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      -
-        name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+          artifact-ids: ${{ needs.build-images.outputs.artifact-id }}
+          path: ${{ runner.temp }}/image
+          merge-multiple: true
       -
         name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -140,11 +143,11 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
       -
-        name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+        name: Push the scanned images
+        env:
+          TAGS: ${{ needs.build-images.outputs.tags }}
+        run: |
+          test -n "$TAGS"
+          for tag in $TAGS; do
+            skopeo copy --all --preserve-digests "oci-archive:$RUNNER_TEMP/image/image.tar" "docker://$tag"
+          done
