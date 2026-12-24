@@ -2,7 +2,15 @@
 
 <!-- version list -->
 
+## v1.13.0 (2026-12-24)
+
+
 ## v1.12.0 (2026-12-23)
+
+### Bug Fixes
+
+- **docker**: Rebuild images weekly and block fixable vulnerabilities (#184, [`22beeb0`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/22beeb02a14931ab5f2edc9e4a68da2aaf72523b))
+
 
 ### Chores
 
@@ -13,6 +21,7 @@
 ### Features
 
 - **module-bay-types**: Import comments and update text fields with --update (#180) (#183, [`be073c3`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/be073c3b4b7b6405241fd73b2adc9d5cb999cef4))
+- **module-bay-types**: Import comments and update text fields with --update (#180, [`d301e2b`](https://github.com/marcinpsk/Device-Type-Library-Import/commit/d301e2b55721147cc0960a6704278bd7a2a04d30))
 
 
 ### Testing
