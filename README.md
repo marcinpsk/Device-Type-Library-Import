@@ -66,8 +66,12 @@ The image is public; no `docker login` is needed to pull it.
 Pin a version tag for scheduled or automated runs so an upstream change cannot alter the
 behavior of a job that already works.
 
-None of these tags is immutable: the image workflow also runs when a release is edited, which
-rebuilds and re-pushes the same version tag. Pin the digest when a run must never change:
+`latest`, `main` and the tags of the newest release are rebuilt every Monday, so they get the
+security fixes of the base image. Tags of older releases are not rebuilt. An image is not
+published while its amd64 or arm64 build has a HIGH or CRITICAL vulnerability that has a fix.
+
+None of these tags is immutable: the weekly rebuild re-pushes the version tags of the newest
+release, and so does an edit of a release. Pin the digest when a run must never change:
 
 Read the digest from the tag you want, then run that digest. Substitute the `Digest:` value from
 the first command into the second:
